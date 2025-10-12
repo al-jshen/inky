@@ -18,7 +18,7 @@ LAYOUTS = {
         "slots": ["top_left", "top_right", "bottom_left", "bottom_right"],
     },
     "left_big": {
-        "grid_template": "repeat(2, 1fr) / 2fr 1fr",
+        "grid_template": "1fr 1fr / 1fr 1fr",
         "slots": ["left", "top_right", "bottom_right"],
     },
     "top_big": {
@@ -43,11 +43,12 @@ class Dashboard:
     def render_html(self):
         grid_css = self.layout["grid_template"]
         slots = self.layout["slots"]
+        layout_name = list(LAYOUTS.keys())[list(LAYOUTS.values()).index(self.layout)]
 
         module_html = ""
         for slot_id in slots:
             module = self.modules_map.get(slot_id)
-            module_html += f'<div class="slot">{module.render()}</div>'
+            module_html += f'<div class="slot slot-{slot_id}">{module.render()}</div>'
 
         return f"""
         <html>
@@ -82,6 +83,10 @@ class Dashboard:
                     overflow: hidden;
                     word-wrap: break-word;
                     overflow-wrap: break-word;
+                }}
+                /* Make left slot span both rows in left_big layout */
+                .slot-left {{
+                    grid-row: 1 / 3;
                 }}
             </style>
         </head>
@@ -293,7 +298,6 @@ class WeatherModule(Module):
         self.humidity = None
         self.uv_index = None
         self.cloud_cover = None
-        self.icon = None
 
     def fetch_weather(self):
         try:
@@ -315,7 +319,6 @@ class WeatherModule(Module):
             self.humidity = current.get("humidity", "N/A")
             self.uv_index = current.get("uvIndex", "N/A")
             self.cloud_cover = current.get("cloudcover", "N/A")
-            self.icon = current.get("weatherIconUrl", [{}])[0].get("value", "")
         except Exception as e:
             self.temp = "N/A"
             self.feels_like = "N/A"
@@ -323,28 +326,21 @@ class WeatherModule(Module):
             self.humidity = "N/A"
             self.uv_index = "N/A"
             self.cloud_cover = "N/A"
-            self.icon = ""
 
     def render(self):
         self.fetch_weather()
         unit_symbol = "°F" if self.unit == "F" else "°C"
-        icon_html = (
-            f'<img src="{self.icon}" alt="{self.condition}" style="height:80px; margin:8px 0;">'
-            if self.icon
-            else ""
-        )
 
         html = f"""
         <div style="width:100%; height:100%; overflow:auto; display:flex;align-items:center;flex-direction:column;font-family:sans-serif;padding:15px;">
             <h3 style="margin:0 0 10px 0; font-size:32px; text-align:center;">{self.location}</h3>
-            {icon_html}
             <div style="font-size:48px;font-weight:bold;margin:8px 0;">{self.temp}{unit_symbol}</div>
             <div style="font-size:22px;color:#666;margin-bottom:12px;">Feels like {self.feels_like}{unit_symbol}</div>
             <div style="font-size:26px;margin-bottom:10px;text-align:center;">{self.condition}</div>
             <div style="font-size:20px;color:#555;line-height:1.8;text-align:center;">
-                <div style="margin:4px 0;">💧 Humidity: {self.humidity}%</div>
-                <div style="margin:4px 0;">☀️ UV Index: {self.uv_index}</div>
-                <div style="margin:4px 0;">☁️ Cloud Cover: {self.cloud_cover}%</div>
+                <div style="margin:4px 0;">Humidity: {self.humidity}%</div>
+                <div style="margin:4px 0;">UV Index: {self.uv_index}</div>
+                <div style="margin:4px 0;">Cloud Cover: {self.cloud_cover}%</div>
             </div>
         </div>
         """
