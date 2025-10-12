@@ -93,8 +93,15 @@ MODULE_INFO = {
                         "value": "contain",
                         "label": "contain - Fit entire image, may have letterboxing",
                     },
-                    {"value": "cover", "label": "cover - Fill space, may crop image"},
-                    {"value": "fill", "label": "fill - Stretch to fill space"},
+                    {
+                        "value": "cover",
+                        "label": "cover - Fill space, preserve aspect ratio, may crop image",
+                    },
+                    {
+                        "value": "fill",
+                        "label": "fill - Stretch to fill space, may ignore aspect ratio",
+                    },
+                    {"value": "none", "label": "none - No resizing"},
                 ],
                 "default": "contain",
                 "help": "How the image should fit within its container",
@@ -231,7 +238,7 @@ async def upload_image(file: UploadFile = File(...)):
     """Handle image uploads and return the saved file path"""
     try:
         logging.info(f"📎 Starting image upload: {file.filename}")
-        
+
         # Validate file type
         logging.info(f"  • Content type: {file.content_type}")
         if not file.content_type or not file.content_type.startswith("image/"):
@@ -254,7 +261,7 @@ async def upload_image(file: UploadFile = File(...)):
         content = await file.read()
         file_size = len(content)
         logging.info(f"  • File size: {file_size / 1024:.2f} KB")
-        
+
         with open(file_path, "wb") as f:
             f.write(content)
         logging.info(f"✓ File saved to: {file_path}")
@@ -309,11 +316,11 @@ async def generate_dashboard(config: DashboardConfig):
 
             try:
                 if module_type == "ClockModule":
-                    logging.info(f"    → Creating ClockModule (no params)")
+                    logging.info("    → Creating ClockModule (no params)")
                     modules_map[slot] = ClockModule()
 
                 elif module_type == "SystemStatsModule":
-                    logging.info(f"    → Creating SystemStatsModule (no params)")
+                    logging.info("    → Creating SystemStatsModule (no params)")
                     modules_map[slot] = SystemStatsModule()
 
                 elif module_type == "ImageModule":
@@ -333,14 +340,18 @@ async def generate_dashboard(config: DashboardConfig):
                         try:
                             resize_width = int(params.get("resize_width", 0))
                             resize_height = int(params.get("resize_height", 0))
-                            logging.info(f"    → ImageModule with resize: {resize_width}x{resize_height} ({resize_mode})")
+                            logging.info(
+                                f"    → ImageModule with resize: {resize_width}x{resize_height} ({resize_mode})"
+                            )
                         except (ValueError, TypeError):
                             resize_width = None
                             resize_height = None
-                            logging.warning(f"    ⚠️ Invalid resize dimensions")
-                    
-                    logging.info(f"    → ImageModule: src={src[:50]}{'...' if len(src) > 50 else ''}, fit={fit}, bg={bg}")
-                    
+                            logging.warning("    ⚠️ Invalid resize dimensions")
+
+                    logging.info(
+                        f"    → ImageModule: src={src[:50]}{'...' if len(src) > 50 else ''}, fit={fit}, bg={bg}"
+                    )
+
                     modules_map[slot] = ImageModule(
                         src=src,
                         fit=fit,
@@ -360,26 +371,28 @@ async def generate_dashboard(config: DashboardConfig):
                         line.strip() for line in items_text.split("\n") if line.strip()
                     ]
                     title = params.get("title", "To Do")
-                    logging.info(f"    → ToDoListModule: title='{title}', items={len(items)}")
-                    
-                    modules_map[slot] = ToDoListModule(
-                        title=title, items=items
+                    logging.info(
+                        f"    → ToDoListModule: title='{title}', items={len(items)}"
                     )
+
+                    modules_map[slot] = ToDoListModule(title=title, items=items)
 
                 elif module_type == "MarkdownTextModule":
                     markdown_text = params.get("markdown_text", "")
-                    text_preview = markdown_text[:50].replace('\n', ' ')
-                    logging.info(f"    → MarkdownTextModule: {len(markdown_text)} chars, preview='{text_preview}...'")
-                    
-                    modules_map[slot] = MarkdownTextModule(
-                        markdown_text=markdown_text
+                    text_preview = markdown_text[:50].replace("\n", " ")
+                    logging.info(
+                        f"    → MarkdownTextModule: {len(markdown_text)} chars, preview='{text_preview}...'"
                     )
+
+                    modules_map[slot] = MarkdownTextModule(markdown_text=markdown_text)
 
                 elif module_type == "WeatherModule":
                     location = params.get("location", "Detroit")
                     unit = params.get("unit", "C")
-                    logging.info(f"    → WeatherModule: location='{location}', unit={unit}")
-                    
+                    logging.info(
+                        f"    → WeatherModule: location='{location}', unit={unit}"
+                    )
+
                     modules_map[slot] = WeatherModule(
                         location=location,
                         unit=unit,
@@ -391,7 +404,9 @@ async def generate_dashboard(config: DashboardConfig):
                     )
 
             except Exception as e:
-                logging.error(f"❌ Error creating {module_type} for slot {slot}: {str(e)}")
+                logging.error(
+                    f"❌ Error creating {module_type} for slot {slot}: {str(e)}"
+                )
                 raise HTTPException(
                     status_code=400,
                     detail=f"Error creating {module_type} for slot {slot}: {str(e)}",
