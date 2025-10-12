@@ -1,11 +1,11 @@
 from PIL import Image, ImageEnhance
-import requests
 from io import BytesIO
+import subprocess
+import requests
 import logging
 import os
 import hashlib
 import tempfile
-import subprocess
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +113,6 @@ def resize_image(
     raise ValueError(f"Unknown mode: {mode}")
 
 
-
 def take_screenshot(target, dimensions, timeout_ms=None):
     image = None
     try:
@@ -161,3 +160,8 @@ def take_screenshot(target, dimensions, timeout_ms=None):
         logger.error(f"Failed to take screenshot: {str(e)}")
 
     return image
+
+
+def write_html(html, filename):
+    with open(filename, "w") as f:
+        f.write(html)
