@@ -54,6 +54,10 @@ class Dashboard:
         return f"""
         <html>
         <head>
+            <meta charset="UTF-8">
+            <link rel="preconnect" href="https://fonts.googleapis.com">
+            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+            <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;700&family=Noto+Color+Emoji&display=swap" rel="stylesheet">
             <style>
                 * {{
                     box-sizing: border-box;
@@ -68,6 +72,7 @@ class Dashboard:
                     display: grid;
                     grid-template: {grid_css};
                     gap: 2px;
+                    font-family: "Noto Sans", "Noto Color Emoji", system-ui, -apple-system, sans-serif;
                 }}
                 .slot {{
                     background-color: #f5f5f5;
@@ -317,7 +322,7 @@ class ToDoListModule(Module):
             list_items += f"<div style='margin-bottom:6px;'>• {task}</div>"
 
         return f"""
-        <div style="width:100%; height:100%; overflow:auto; font-family:sans-serif; padding:15px; font-weight:bold;">
+        <div style="width:100%; height:100%; overflow:auto; font-family:'Noto Sans', 'Noto Color Emoji', system-ui, sans-serif; padding:15px; font-weight:bold;">
             <div style="font-size:32px; font-weight:bold; margin-bottom:12px;">
                 {self.title}
             </div>
@@ -335,7 +340,7 @@ class MarkdownTextModule(Module):
     def render(self):
         html = markdown.markdown(self.text)
         return f"""
-        <div style="width:100%; height:100%; overflow:auto; font-family:sans-serif; padding:15px; font-size:24px; line-height:1.6; font-weight:bold;">
+        <div style="width:100%; height:100%; overflow:auto; font-family:'Noto Sans', 'Noto Color Emoji', system-ui, sans-serif; padding:15px; font-size:24px; line-height:1.6; font-weight:bold;">
             <style scoped>
                 h1 {{ font-size: 36px; margin: 8px 0; font-weight: bold; }}
                 h2 {{ font-size: 32px; margin: 8px 0; font-weight: bold; }}
@@ -355,6 +360,29 @@ class WeatherModule(Module):
     Example URL: https://wttr.in/Princeton?format=j1
     """
 
+    # Weather condition to emoji mapping
+    WEATHER_ICONS = {
+        "clear": "☀️",
+        "sunny": "☀️",
+        "partly cloudy": "⛅",
+        "cloudy": "☁️",
+        "overcast": "☁️",
+        "mist": "🌫️",
+        "fog": "🌫️",
+        "patchy rain": "🌦️",
+        "light rain": "🌦️",
+        "rain": "🌧️",
+        "heavy rain": "🌧️",
+        "showers": "🌧️",
+        "drizzle": "🌦️",
+        "thunderstorm": "⛈️",
+        "thunder": "⛈️",
+        "snow": "❄️",
+        "sleet": "🌨️",
+        "blizzard": "🌨️",
+        "wind": "💨",
+    }
+
     def __init__(self, location="Princeton", unit="F"):
         self.location = location
         self.unit = unit.upper()  # "C" or "F"
@@ -364,6 +392,7 @@ class WeatherModule(Module):
         self.humidity = None
         self.uv_index = None
         self.cloud_cover = None
+        self.weather_code = None
 
     def fetch_weather(self):
         try:
@@ -382,6 +411,7 @@ class WeatherModule(Module):
                 self.feels_like = current.get("FeelsLikeC", "N/A")
 
             self.condition = current.get("weatherDesc", [{}])[0].get("value", "N/A")
+            self.weather_code = current.get("weatherCode", "")
             self.humidity = current.get("humidity", "N/A")
             self.uv_index = current.get("uvIndex", "N/A")
             self.cloud_cover = current.get("cloudcover", "N/A")
@@ -389,24 +419,42 @@ class WeatherModule(Module):
             self.temp = "N/A"
             self.feels_like = "N/A"
             self.condition = f"Error: {e}"
+            self.weather_code = ""
             self.humidity = "N/A"
             self.uv_index = "N/A"
             self.cloud_cover = "N/A"
 
+    def _get_weather_icon(self):
+        """Get weather emoji icon based on condition description."""
+        if not self.condition or self.condition == "N/A":
+            return "🌡️"
+        
+        condition_lower = self.condition.lower()
+        
+        # Try to match weather condition to icon
+        for key, icon in self.WEATHER_ICONS.items():
+            if key in condition_lower:
+                return icon
+        
+        # Default icon if no match
+        return "🌡️"
+
     def render(self):
         self.fetch_weather()
         unit_symbol = "°F" if self.unit == "F" else "°C"
+        weather_icon = self._get_weather_icon()
 
         html = f"""
-        <div style="width:100%; height:100%; overflow:auto; display:flex;align-items:center;flex-direction:column;font-family:sans-serif;padding:15px; font-weight:bold;">
+        <div style="width:100%; height:100%; overflow:auto; display:flex;align-items:center;flex-direction:column;font-family:'Noto Sans', 'Noto Color Emoji', system-ui, sans-serif;padding:15px; font-weight:bold;">
             <h3 style="margin:0 0 10px 0; font-size:32px; text-align:center; font-weight:bold;">{self.location}</h3>
+            <div style="font-size:64px;margin:8px 0;line-height:1;">{weather_icon}</div>
             <div style="font-size:48px;font-weight:bold;margin:8px 0;">{self.temp}{unit_symbol}</div>
             <div style="font-size:22px;color:#333;margin-bottom:12px;font-weight:bold;">Feels like {self.feels_like}{unit_symbol}</div>
             <div style="font-size:26px;margin-bottom:10px;text-align:center;font-weight:bold;">{self.condition}</div>
             <div style="font-size:20px;color:#333;line-height:1.8;text-align:center;font-weight:bold;">
-                <div style="margin:4px 0;">Humidity: {self.humidity}%</div>
-                <div style="margin:4px 0;">UV Index: {self.uv_index}</div>
-                <div style="margin:4px 0;">Cloud Cover: {self.cloud_cover}%</div>
+                <div style="margin:4px 0;">💧 Humidity: {self.humidity}%</div>
+                <div style="margin:4px 0;">☀️ UV Index: {self.uv_index}</div>
+                <div style="margin:4px 0;">☁️ Cloud Cover: {self.cloud_cover}%</div>
             </div>
         </div>
         """
