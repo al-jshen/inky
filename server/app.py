@@ -8,7 +8,6 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from pigment.logger import logger
 from pigment.dashboard import (
     LAYOUTS,
     ClockModule,
@@ -19,6 +18,7 @@ from pigment.dashboard import (
     ToDoListModule,
     WeatherModule,
 )
+from pigment.logger import logger
 from pigment.utils import compute_hash, take_screenshot
 
 # Optional display support (hardware may not be available)
@@ -426,7 +426,7 @@ async def generate_dashboard(config: DashboardConfig):
         logger.info("✓ Dashboard saved successfully")
 
         # Attempt to render on hardware display
-        logger.info("🖥️  Attempting to render on hardware display...")
+        # logger.info("🖥️  Attempting to render on hardware display...")
         display_result = await render_to_display(html_content, output_path)
         logger.info(f"✓ Display render complete: {display_result}")
 
