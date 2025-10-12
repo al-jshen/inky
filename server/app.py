@@ -1,4 +1,3 @@
-import logging
 import os
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -9,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
+from pigment.logger import logger
 from pigment.dashboard import (
     LAYOUTS,
     ClockModule,
@@ -28,7 +28,7 @@ try:
     DISPLAY_AVAILABLE = True
 except ImportError:
     DISPLAY_AVAILABLE = False
-    logging.warning(
+    logger.warning(
         "Display hardware not available. Dashboard will only be saved to file."
     )
 
@@ -48,9 +48,9 @@ display: Optional[Display] = None
 if DISPLAY_AVAILABLE:
     try:
         display = Display()
-        logging.info("Display hardware initialized successfully")
+        logger.info("Display hardware initialized successfully")
     except Exception as e:
-        logging.error(f"Failed to initialize display hardware: {e}")
+        logger.error(f"Failed to initialize display hardware: {e}")
         display = None
 
 # Track current state for change detection
@@ -237,12 +237,12 @@ async def index(request: Request):
 async def upload_image(file: UploadFile = File(...)):
     """Handle image uploads and return the saved file path"""
     try:
-        logging.info(f"📎 Starting image upload: {file.filename}")
+        logger.info(f"📎 Starting image upload: {file.filename}")
 
         # Validate file type
-        logging.info(f"  • Content type: {file.content_type}")
+        logger.info(f"  • Content type: {file.content_type}")
         if not file.content_type or not file.content_type.startswith("image/"):
-            logging.error(f"❌ Invalid file type: {file.content_type}")
+            logger.error(f"❌ Invalid file type: {file.content_type}")
             raise HTTPException(
                 status_code=400,
                 detail=f"Invalid file type. Expected image, got {file.content_type}",
@@ -254,17 +254,17 @@ async def upload_image(file: UploadFile = File(...)):
         timestamp = int(time.time() * 1000)
         file_extension = os.path.splitext(file.filename)[1] or ".png"
         unique_filename = f"upload_{timestamp}{file_extension}"
-        logging.info(f"  • Generated filename: {unique_filename}")
+        logger.info(f"  • Generated filename: {unique_filename}")
 
         # Save file
         file_path = uploads_dir / unique_filename
         content = await file.read()
         file_size = len(content)
-        logging.info(f"  • File size: {file_size / 1024:.2f} KB")
+        logger.info(f"  • File size: {file_size / 1024:.2f} KB")
 
         with open(file_path, "wb") as f:
             f.write(content)
-        logging.info(f"✓ File saved to: {file_path}")
+        logger.info(f"✓ File saved to: {file_path}")
 
         # Return relative path that will work in the generated HTML
         relative_path = f"/uploads/{unique_filename}"
@@ -287,10 +287,10 @@ async def upload_image(file: UploadFile = File(...)):
 async def generate_dashboard(config: DashboardConfig):
     """Generate dashboard HTML from configuration"""
     try:
-        logging.info("🔄 Starting dashboard generation...")
+        logger.info("🔄 Starting dashboard generation...")
 
         # Validate layout
-        logging.info(f"✓ Validating layout: {config.layout}")
+        logger.info(f"✓ Validating layout: {config.layout}")
         if config.layout not in LAYOUTS:
             raise HTTPException(
                 status_code=400, detail=f"Invalid layout: {config.layout}"
@@ -299,7 +299,7 @@ async def generate_dashboard(config: DashboardConfig):
         layout_slots = LAYOUTS[config.layout]["slots"]
 
         # Validate that all slots have modules
-        logging.info(f"✓ Validating modules for {len(layout_slots)} slots")
+        logger.info(f"✓ Validating modules for {len(layout_slots)} slots")
         if set(config.modules.keys()) != set(layout_slots):
             raise HTTPException(
                 status_code=400,
@@ -307,20 +307,20 @@ async def generate_dashboard(config: DashboardConfig):
             )
 
         # Instantiate modules
-        logging.info("🔨 Creating module instances...")
+        logger.info("🔨 Creating module instances...")
         modules_map = {}
         for slot, module_config in config.modules.items():
             module_type = module_config.type
             params = module_config.params
-            logging.info(f"  - Creating {module_type} for slot '{slot}'")
+            logger.info(f"  - Creating {module_type} for slot '{slot}'")
 
             try:
                 if module_type == "ClockModule":
-                    logging.info("    → Creating ClockModule (no params)")
+                    logger.info("    → Creating ClockModule (no params)")
                     modules_map[slot] = ClockModule()
 
                 elif module_type == "SystemStatsModule":
-                    logging.info("    → Creating SystemStatsModule (no params)")
+                    logger.info("    → Creating SystemStatsModule (no params)")
                     modules_map[slot] = SystemStatsModule()
 
                 elif module_type == "ImageModule":
@@ -340,15 +340,15 @@ async def generate_dashboard(config: DashboardConfig):
                         try:
                             resize_width = int(params.get("resize_width", 0))
                             resize_height = int(params.get("resize_height", 0))
-                            logging.info(
+                            logger.info(
                                 f"    → ImageModule with resize: {resize_width}x{resize_height} ({resize_mode})"
                             )
                         except (ValueError, TypeError):
                             resize_width = None
                             resize_height = None
-                            logging.warning("    ⚠️ Invalid resize dimensions")
+                            logger.warning("    ⚠️ Invalid resize dimensions")
 
-                    logging.info(
+                    logger.info(
                         f"    → ImageModule: src={src[:50]}{'...' if len(src) > 50 else ''}, fit={fit}, bg={bg}"
                     )
 
@@ -371,7 +371,7 @@ async def generate_dashboard(config: DashboardConfig):
                         line.strip() for line in items_text.split("\n") if line.strip()
                     ]
                     title = params.get("title", "To Do")
-                    logging.info(
+                    logger.info(
                         f"    → ToDoListModule: title='{title}', items={len(items)}"
                     )
 
@@ -380,7 +380,7 @@ async def generate_dashboard(config: DashboardConfig):
                 elif module_type == "MarkdownTextModule":
                     markdown_text = params.get("markdown_text", "")
                     text_preview = markdown_text[:50].replace("\n", " ")
-                    logging.info(
+                    logger.info(
                         f"    → MarkdownTextModule: {len(markdown_text)} chars, preview='{text_preview}...'"
                     )
 
@@ -389,7 +389,7 @@ async def generate_dashboard(config: DashboardConfig):
                 elif module_type == "WeatherModule":
                     location = params.get("location", "Detroit")
                     unit = params.get("unit", "C")
-                    logging.info(
+                    logger.info(
                         f"    → WeatherModule: location='{location}', unit={unit}"
                     )
 
@@ -404,7 +404,7 @@ async def generate_dashboard(config: DashboardConfig):
                     )
 
             except Exception as e:
-                logging.error(
+                logger.error(
                     f"❌ Error creating {module_type} for slot {slot}: {str(e)}"
                 )
                 raise HTTPException(
@@ -413,22 +413,22 @@ async def generate_dashboard(config: DashboardConfig):
                 )
 
         # Create dashboard and render HTML
-        logging.info("📝 Generating HTML dashboard...")
+        logger.info("📝 Generating HTML dashboard...")
         dashboard = Dashboard(config.layout, modules_map)
         html_content = dashboard.render_html()
-        logging.info(f"✓ HTML generated ({len(html_content)} bytes)")
+        logger.info(f"✓ HTML generated ({len(html_content)} bytes)")
 
         # Save to file
         output_path = Path(__file__).parent / "dashboard.html"
-        logging.info(f"💾 Saving dashboard to {output_path}")
+        logger.info(f"💾 Saving dashboard to {output_path}")
         with open(output_path, "w") as f:
             f.write(html_content)
-        logging.info("✓ Dashboard saved successfully")
+        logger.info("✓ Dashboard saved successfully")
 
         # Attempt to render on hardware display
-        logging.info("🖥️  Attempting to render on hardware display...")
+        logger.info("🖥️  Attempting to render on hardware display...")
         display_result = await render_to_display(html_content, output_path)
-        logging.info(f"✓ Display render complete: {display_result}")
+        logger.info(f"✓ Display render complete: {display_result}")
 
         return JSONResponse(
             content={
@@ -439,13 +439,13 @@ async def generate_dashboard(config: DashboardConfig):
             }
         )
 
-        logging.info("✅ Dashboard generation completed successfully!")
+        logger.info("✅ Dashboard generation completed successfully!")
 
     except HTTPException:
         raise
     except Exception as e:
-        logging.error(f"❌ Dashboard generation failed: {str(e)}")
-        logging.exception("Full traceback:")
+        logger.error(f"❌ Dashboard generation failed: {str(e)}")
+        logger.exception("Full traceback:")
         raise HTTPException(
             status_code=500, detail=f"Error generating dashboard: {str(e)}"
         )
@@ -456,29 +456,29 @@ async def render_to_display(html_content: str, html_path: Path) -> dict:
     global current_html, current_image_hash
 
     if not DISPLAY_AVAILABLE or display is None:
-        logging.info("⊘ Display hardware not available, skipping")
+        logger.info("⊘ Display hardware not available, skipping")
         return {"rendered": False, "reason": "Display hardware not available"}
 
     try:
         # Check 1: Has HTML changed?
         if current_html is not None and current_html == html_content:
-            logging.info("⊘ HTML unchanged, skipping display update")
+            logger.info("⊘ HTML unchanged, skipping display update")
             return {"rendered": False, "reason": "HTML content unchanged"}
 
         # Take screenshot of HTML
-        logging.info("📸 Taking screenshot of dashboard...")
+        logger.info("📸 Taking screenshot of dashboard...")
         img = take_screenshot(str(html_path.absolute()))
 
         if img is None:
-            logging.error("❌ Failed to take screenshot")
+            logger.error("❌ Failed to take screenshot")
             return {"rendered": False, "reason": "Failed to take screenshot"}
-        logging.info("✓ Screenshot captured successfully")
+        logger.info("✓ Screenshot captured successfully")
 
         # Check 2: Has image changed?
-        logging.info("🔍 Checking if image content has changed...")
+        logger.info("🔍 Checking if image content has changed...")
         new_hash = compute_hash(img)
         if current_image_hash is not None and current_image_hash == new_hash:
-            logging.info("⊘ Image unchanged, skipping display update")
+            logger.info("⊘ Image unchanged, skipping display update")
             # Update HTML but not image since they render the same
             current_html = html_content
             return {
@@ -487,14 +487,14 @@ async def render_to_display(html_content: str, html_path: Path) -> dict:
             }
 
         # Render to display
-        logging.info("🖥️  Rendering to hardware display...")
+        logger.info("🖥️  Rendering to hardware display...")
         display.show_image(img)
 
         # Update state
         current_html = html_content
         current_image_hash = new_hash
 
-        logging.info(f"✅ Successfully rendered to display (hash: {new_hash[:8]}...)")
+        logger.info(f"✅ Successfully rendered to display (hash: {new_hash[:8]}...)")
         return {
             "rendered": True,
             "reason": "Successfully rendered to display",
@@ -502,7 +502,7 @@ async def render_to_display(html_content: str, html_path: Path) -> dict:
         }
 
     except Exception as e:
-        logging.error(f"Error rendering to display: {e}")
+        logger.error(f"Error rendering to display: {e}")
         return {"rendered": False, "reason": f"Error: {str(e)}"}
 
 

@@ -2,12 +2,11 @@ from PIL import Image, ImageEnhance
 from io import BytesIO
 import subprocess
 import requests
-import logging
 import os
 import hashlib
 import tempfile
 
-logger = logging.getLogger(__name__)
+from .logger import logger
 
 
 def download_image(image_url: str):
