@@ -127,20 +127,17 @@ class ImageModule(Module):
         """
 
 class ToDoListModule(Module):
-    def __init__(self, title="To Do", items=None, checked=None):
+    def __init__(self, title="To Do", items=None):
         """
         items: list of task strings
-        checked: list of booleans same length as items
         """
         self.title = title
         self.items = items or []
-        self.checked = checked or [False] * len(self.items)
 
     def render(self):
         list_items = ""
-        for task, is_checked in zip(self.items, self.checked):
-            status = "✅" if is_checked else "⬜"
-            list_items += f"<div>{status} {task}</div>"
+        for task in self.items:
+            list_items += f"<div>• {task}</div>"
 
         return f"""
         <div style="font-family:sans-serif; padding:10px;">
@@ -166,10 +163,10 @@ class MarkdownTextModule(Module):
         """
 
 
-class WeatherModule(BaseModule):
+class WeatherModule(Module):
     """
     Weather module fetching data from wttr.in.
-    Example URL: http://wttr.in/Detroit?format=j1
+    Example URL: https://wttr.in/Detroit?format=j1
     """
     def __init__(self, location="Detroit"):
         self.location = location
@@ -192,7 +189,7 @@ class WeatherModule(BaseModule):
             self.condition = f"Error: {e}"
             self.icon = ""
 
-    def render_html(self):
+    def render(self):
         self.fetch_weather()
         icon_html = f'<img src="{self.icon}" alt="{self.condition}" style="height:48px">' if self.icon else ""
         html = f"""

@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Configuration</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 2rem;
+        }
+        
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            padding: 2.5rem;
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 0.5rem;
+            font-size: 2rem;
+        }
+        
+        .subtitle {
+            color: #666;
+            margin-bottom: 2rem;
+            font-size: 0.95rem;
+        }
+        
+        .form-section {
+            margin-bottom: 2rem;
+        }
+        
+        .form-section h2 {
+            color: #444;
+            font-size: 1.2rem;
+            margin-bottom: 1rem;
+            padding-bottom: 0.5rem;
+            border-bottom: 2px solid #667eea;
+        }
+        
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+        
+        label {
+            display: block;
+            font-weight: 600;
+            color: #555;
+            margin-bottom: 0.5rem;
+            font-size: 0.9rem;
+        }
+        
+        select, input[type="text"], textarea {
+            width: 100%;
+            padding: 0.75rem;
+            border: 2px solid #e0e0e0;
+            border-radius: 6px;
+            font-size: 0.95rem;
+            transition: border-color 0.3s;
+            font-family: inherit;
+        }
+        
+        select:focus, input[type="text"]:focus, textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        textarea {
+            resize: vertical;
+            min-height: 100px;
+        }
+        
+        .slots-container {
+            display: grid;
+            gap: 1.5rem;
+        }
+        
+        .slot-card {
+            background: #f8f9fa;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 1.5rem;
+        }
+        
+        .slot-card h3 {
+            color: #667eea;
+            font-size: 1rem;
+            margin-bottom: 1rem;
+            text-transform: capitalize;
+        }
+        
+        .module-params {
+            margin-top: 1rem;
+            padding-top: 1rem;
+            border-top: 1px solid #ddd;
+        }
+        
+        .param-group {
+            margin-bottom: 1rem;
+        }
+        
+        .param-group:last-child {
+            margin-bottom: 0;
+        }
+        
+        button[type="submit"] {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 1rem 3rem;
+            font-size: 1rem;
+            font-weight: 600;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            width: 100%;
+            margin-top: 1rem;
+        }
+        
+        button[type="submit"]:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(102, 126, 234, 0.4);
+        }
+        
+        button[type="submit"]:active {
+            transform: translateY(0);
+        }
+        
+        .message {
+            margin-top: 1.5rem;
+            padding: 1rem;
+            border-radius: 8px;
+            display: none;
+        }
+        
+        .message.success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+        
+        .message.error {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+        
+        .message.show {
+            display: block;
+            animation: slideIn 0.3s ease-out;
+        }
+        
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .loading {
+            opacity: 0.6;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎨 Dashboard Configuration</h1>
+        <p class="subtitle">Configure your custom dashboard layout and modules</p>
+        
+        <form id="dashboardForm">
+            <!-- Layout Selection -->
+            <div class="form-section">
+                <h2>1. Select Layout</h2>
+                <div class="form-group">
+                    <label for="layout">Layout Type</label>
+                    <select id="layout" name="layout" required>
+                        <option value="">-- Select a layout --</option>
+                        {% for layout_name, layout_info in layouts.items() %}
+                        <option value="{{ layout_name }}">{{ layout_name }} ({{ layout_info.slots|length }} slots)</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            
+            <!-- Module Configuration -->
+            <div class="form-section" id="modulesSection" style="display: none;">
+                <h2>2. Configure Modules</h2>
+                <div id="slotsContainer" class="slots-container"></div>
+            </div>
+            
+            <!-- Submit Button -->
+            <button type="submit" id="submitBtn">Generate Dashboard</button>
+        </form>
+        
+        <!-- Messages -->
+        <div id="message" class="message"></div>
+    </div>
+
+    <script>
+        // Pass server data to JavaScript
+        const LAYOUTS = {{ layouts | tojson }};
+        const MODULES = {{ modules | tojson }};
+        
+        const layoutSelect = document.getElementById('layout');
+        const modulesSection = document.getElementById('modulesSection');
+        const slotsContainer = document.getElementById('slotsContainer');
+        const form = document.getElementById('dashboardForm');
+        const messageDiv = document.getElementById('message');
+        const submitBtn = document.getElementById('submitBtn');
+        
+        // Update slots when layout changes
+        layoutSelect.addEventListener('change', function() {
+            const layoutName = this.value;
+            if (!layoutName) {
+                modulesSection.style.display = 'none';
+                return;
+            }
+            
+            const layout = LAYOUTS[layoutName];
+            const slots = layout.slots;
+            
+            // Clear existing slots
+            slotsContainer.innerHTML = '';
+            
+            // Create slot cards
+            slots.forEach(slotName => {
+                const slotCard = createSlotCard(slotName);
+                slotsContainer.appendChild(slotCard);
+            });
+            
+            modulesSection.style.display = 'block';
+        });
+        
+        function createSlotCard(slotName) {
+            const card = document.createElement('div');
+            card.className = 'slot-card';
+            card.dataset.slot = slotName;
+            
+            const title = document.createElement('h3');
+            title.textContent = slotName.replace(/_/g, ' ');
+            
+            const moduleGroup = document.createElement('div');
+            moduleGroup.className = 'form-group';
+            
+            const label = document.createElement('label');
+            label.textContent = 'Module Type';
+            label.setAttribute('for', `module_${slotName}`);
+            
+            const select = document.createElement('select');
+            select.id = `module_${slotName}`;
+            select.name = `module_${slotName}`;
+            select.required = true;
+            select.dataset.slot = slotName;
+            
+            // Add empty option
+            const emptyOption = document.createElement('option');
+            emptyOption.value = '';
+            emptyOption.textContent = '-- Select a module --';
+            select.appendChild(emptyOption);
+            
+            // Add module options
+            Object.keys(MODULES).forEach(moduleType => {
+                const option = document.createElement('option');
+                option.value = moduleType;
+                option.textContent = MODULES[moduleType].name;
+                select.appendChild(option);
+            });
+            
+            // Create params container
+            const paramsContainer = document.createElement('div');
+            paramsContainer.className = 'module-params';
+            paramsContainer.id = `params_${slotName}`;
+            paramsContainer.style.display = 'none';
+            
+            // Listen for module selection changes
+            select.addEventListener('change', function() {
+                updateModuleParams(slotName, this.value);
+            });
+            
+            moduleGroup.appendChild(label);
+            moduleGroup.appendChild(select);
+            
+            card.appendChild(title);
+            card.appendChild(moduleGroup);
+            card.appendChild(paramsContainer);
+            
+            return card;
+        }
+        
+        function updateModuleParams(slotName, moduleType) {
+            const paramsContainer = document.getElementById(`params_${slotName}`);
+            paramsContainer.innerHTML = '';
+            
+            if (!moduleType || !MODULES[moduleType]) {
+                paramsContainer.style.display = 'none';
+                return;
+            }
+            
+            const moduleInfo = MODULES[moduleType];
+            const params = moduleInfo.params;
+            
+            if (params.length === 0) {
+                paramsContainer.style.display = 'none';
+                return;
+            }
+            
+            params.forEach(param => {
+                const paramGroup = document.createElement('div');
+                paramGroup.className = 'param-group';
+                
+                const label = document.createElement('label');
+                label.textContent = param.label;
+                label.setAttribute('for', `${slotName}_${param.name}`);
+                
+                let input;
+                
+                if (param.type === 'text') {
+                    input = document.createElement('input');
+                    input.type = 'text';
+                    input.id = `${slotName}_${param.name}`;
+                    input.name = `${slotName}_${param.name}`;
+                    input.dataset.paramName = param.name;
+                    if (param.default) {
+                        input.value = param.default;
+                    }
+                    if (param.required) {
+                        input.required = true;
+                    }
+                } else if (param.type === 'textarea') {
+                    input = document.createElement('textarea');
+                    input.id = `${slotName}_${param.name}`;
+                    input.name = `${slotName}_${param.name}`;
+                    input.dataset.paramName = param.name;
+                    if (param.default) {
+                        input.value = param.default;
+                    }
+                    if (param.required) {
+                        input.required = true;
+                    }
+                } else if (param.type === 'select') {
+                    input = document.createElement('select');
+                    input.id = `${slotName}_${param.name}`;
+                    input.name = `${slotName}_${param.name}`;
+                    input.dataset.paramName = param.name;
+                    
+                    param.options.forEach(optionValue => {
+                        const option = document.createElement('option');
+                        option.value = optionValue;
+                        option.textContent = optionValue;
+                        if (param.default && optionValue === param.default) {
+                            option.selected = true;
+                        }
+                        input.appendChild(option);
+                    });
+                }
+                
+                paramGroup.appendChild(label);
+                paramGroup.appendChild(input);
+                paramsContainer.appendChild(paramGroup);
+            });
+            
+            paramsContainer.style.display = 'block';
+        }
+        
+        // Handle form submission
+        form.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const layoutName = layoutSelect.value;
+            if (!layoutName) {
+                showMessage('Please select a layout', 'error');
+                return;
+            }
+            
+            const layout = LAYOUTS[layoutName];
+            const slots = layout.slots;
+            
+            // Collect module configurations
+            const modules = {};
+            let hasError = false;
+            
+            slots.forEach(slotName => {
+                const moduleSelect = document.getElementById(`module_${slotName}`);
+                const moduleType = moduleSelect.value;
+                
+                if (!moduleType) {
+                    showMessage(`Please select a module for ${slotName}`, 'error');
+                    hasError = true;
+                    return;
+                }
+                
+                const params = {};
+                const paramsContainer = document.getElementById(`params_${slotName}`);
+                const paramInputs = paramsContainer.querySelectorAll('input, textarea, select');
+                
+                paramInputs.forEach(input => {
+                    const paramName = input.dataset.paramName;
+                    params[paramName] = input.value;
+                });
+                
+                modules[slotName] = {
+                    type: moduleType,
+                    params: params
+                };
+            });
+            
+            if (hasError) return;
+            
+            // Submit to backend
+            const config = {
+                layout: layoutName,
+                modules: modules
+            };
+            
+            try {
+                submitBtn.classList.add('loading');
+                submitBtn.textContent = 'Generating...';
+                
+                const response = await fetch('/generate', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(config)
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    showMessage(`${result.message}<br>File saved to: ${result.file_path}`, 'success');
+                } else {
+                    showMessage(`Error: ${result.detail}`, 'error');
+                }
+            } catch (error) {
+                showMessage(`Error: ${error.message}`, 'error');
+            } finally {
+                submitBtn.classList.remove('loading');
+                submitBtn.textContent = 'Generate Dashboard';
+            }
+        });
+        
+        function showMessage(text, type) {
+            messageDiv.innerHTML = text;
+            messageDiv.className = `message ${type} show`;
+            
+            // Auto-hide after 10 seconds
+            setTimeout(() => {
+                messageDiv.classList.remove('show');
+            }, 10000);
+        }
+    </script>
+</body>
+</html>
