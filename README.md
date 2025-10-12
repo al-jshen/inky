@@ -1,2 +1,2 @@
-# inky
-Inky!
+# pigment
+Powering Inky!
