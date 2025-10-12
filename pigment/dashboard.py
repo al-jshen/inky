@@ -97,7 +97,7 @@ class ClockModule(Module):
         now = datetime.datetime.now().strftime("%H:%M:%S")
         return f"""
         <div class="module">
-            <h1 style="font-size:48px; text-align:center;">{now}</h1>
+            <h1 style="font-size:72px; text-align:center; font-weight:bold;">{now}</h1>
         </div>
         """
 
@@ -106,9 +106,9 @@ class SystemStatsModule(Module):
         cpu = psutil.cpu_percent()
         mem = psutil.virtual_memory().percent
         return f"""
-        <div style="text-align:center; font-size:24px;">
-            <div>CPU: {cpu}%</div>
-            <div>RAM: {mem}%</div>
+        <div style="text-align:center; font-size:36px; line-height:1.5;">
+            <div style="margin-bottom:8px;"><strong>CPU:</strong> {cpu}%</div>
+            <div><strong>RAM:</strong> {mem}%</div>
         </div>
         """
 
@@ -219,14 +219,14 @@ class ToDoListModule(Module):
     def render(self):
         list_items = ""
         for task in self.items:
-            list_items += f"<div>• {task}</div>"
+            list_items += f"<div style='margin-bottom:6px;'>• {task}</div>"
 
         return f"""
-        <div style="font-family:sans-serif; padding:10px;">
-            <div style="font-size:20px; font-weight:bold; margin-bottom:8px;">
+        <div style="font-family:sans-serif; padding:15px;">
+            <div style="font-size:32px; font-weight:bold; margin-bottom:12px;">
                 {self.title}
             </div>
-            <div style="font-size:18px; line-height:1.4;">
+            <div style="font-size:26px; line-height:1.5;">
                 {list_items}
             </div>
         </div>
@@ -239,7 +239,15 @@ class MarkdownTextModule(Module):
     def render(self):
         html = markdown.markdown(self.text)
         return f"""
-        <div style="font-family:sans-serif; padding:10px; overflow:auto;">
+        <div style="font-family:sans-serif; padding:15px; overflow:auto; font-size:24px; line-height:1.6;">
+            <style scoped>
+                h1 {{ font-size: 36px; margin: 8px 0; }}
+                h2 {{ font-size: 32px; margin: 8px 0; }}
+                h3 {{ font-size: 28px; margin: 8px 0; }}
+                p {{ font-size: 24px; margin: 6px 0; }}
+                li {{ font-size: 24px; margin: 4px 0; }}
+                code {{ font-size: 22px; }}
+            </style>
             {html}
         </div>
         """
@@ -294,19 +302,19 @@ class WeatherModule(Module):
     def render(self):
         self.fetch_weather()
         unit_symbol = "°F" if self.unit == "F" else "°C"
-        icon_html = f'<img src="{self.icon}" alt="{self.condition}" style="height:48px">' if self.icon else ""
+        icon_html = f'<img src="{self.icon}" alt="{self.condition}" style="height:80px; margin:8px 0;">' if self.icon else ""
         
         html = f"""
-        <div style="display:flex;align-items:center;flex-direction:column;font-family:sans-serif;padding:10px;">
-            <h3 style="margin:0 0 8px 0;">{self.location}</h3>
+        <div style="display:flex;align-items:center;flex-direction:column;font-family:sans-serif;padding:15px;">
+            <h3 style="margin:0 0 10px 0; font-size:32px;">{self.location}</h3>
             {icon_html}
-            <div style="font-size:28px;font-weight:bold;margin:5px 0;">{self.temp}{unit_symbol}</div>
-            <div style="font-size:14px;color:#666;margin-bottom:10px;">Feels like {self.feels_like}{unit_symbol}</div>
-            <div style="font-size:16px;margin-bottom:8px;">{self.condition}</div>
-            <div style="font-size:13px;color:#555;line-height:1.6;text-align:center;">
-                <div>💧 Humidity: {self.humidity}%</div>
-                <div>☀️ UV Index: {self.uv_index}</div>
-                <div>☁️ Cloud Cover: {self.cloud_cover}%</div>
+            <div style="font-size:48px;font-weight:bold;margin:8px 0;">{self.temp}{unit_symbol}</div>
+            <div style="font-size:22px;color:#666;margin-bottom:12px;">Feels like {self.feels_like}{unit_symbol}</div>
+            <div style="font-size:26px;margin-bottom:10px;">{self.condition}</div>
+            <div style="font-size:20px;color:#555;line-height:1.8;text-align:center;">
+                <div style="margin:4px 0;">💧 Humidity: {self.humidity}%</div>
+                <div style="margin:4px 0;">☀️ UV Index: {self.uv_index}</div>
+                <div style="margin:4px 0;">☁️ Cloud Cover: {self.cloud_cover}%</div>
             </div>
         </div>
         """
