@@ -86,8 +86,13 @@ MODULE_INFO = {
                 "name": "fit",
                 "type": "select",
                 "label": "CSS Fit Mode",
-                "options": ["contain", "cover", "fill"],
+                "options": [
+                    {"value": "contain", "label": "contain - Fit entire image, may have letterboxing"},
+                    {"value": "cover", "label": "cover - Fill space, may crop image"},
+                    {"value": "fill", "label": "fill - Stretch to fill space"}
+                ],
                 "default": "contain",
+                "help": "How the image should fit within its container"
             },
             {
                 "name": "bg",
@@ -118,8 +123,13 @@ MODULE_INFO = {
                 "name": "resize_mode",
                 "type": "select",
                 "label": "Resize Mode",
-                "options": ["crop", "pad", "stretch"],
+                "options": [
+                    {"value": "crop", "label": "crop - Center and crop to exact size"},
+                    {"value": "pad", "label": "pad - Add borders to maintain aspect ratio"},
+                    {"value": "stretch", "label": "stretch - Distort image to exact size"}
+                ],
                 "default": "crop",
+                "help": "How to resize image to target dimensions during preprocessing"
             },
             {
                 "name": "no_crop_width",
