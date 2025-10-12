@@ -67,7 +67,7 @@ The server will start on `http://localhost:8000`
    - **ImageModule**: Provide image URL/path, fit mode, and background color
    - **ToDoListModule**: Enter a title and list items (one per line)
    - **MarkdownTextModule**: Enter markdown content
-   - **WeatherModule**: Specify a location (default: Detroit)
+   - **WeatherModule**: Specify a location
    - **ClockModule** and **SystemStatsModule** require no parameters
 5. Click "Generate Dashboard"
 6. The generated HTML file will be saved to `server/dashboard.html`

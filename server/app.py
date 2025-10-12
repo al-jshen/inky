@@ -1,10 +1,9 @@
-import base64
+import logging
 import os
 from pathlib import Path
 from typing import Any, Dict, Optional
-import logging
 
-from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -20,15 +19,18 @@ from pigment.dashboard import (
     ToDoListModule,
     WeatherModule,
 )
-from pigment.utils import take_screenshot, compute_hash
+from pigment.utils import compute_hash, take_screenshot
 
 # Optional display support (hardware may not be available)
 try:
     from pigment.display import Display
+
     DISPLAY_AVAILABLE = True
 except ImportError:
     DISPLAY_AVAILABLE = False
-    logging.warning("Display hardware not available. Dashboard will only be saved to file.")
+    logging.warning(
+        "Display hardware not available. Dashboard will only be saved to file."
+    )
 
 app = FastAPI(title="Dashboard Configuration UI")
 
@@ -87,12 +89,15 @@ MODULE_INFO = {
                 "type": "select",
                 "label": "CSS Fit Mode",
                 "options": [
-                    {"value": "contain", "label": "contain - Fit entire image, may have letterboxing"},
+                    {
+                        "value": "contain",
+                        "label": "contain - Fit entire image, may have letterboxing",
+                    },
                     {"value": "cover", "label": "cover - Fill space, may crop image"},
-                    {"value": "fill", "label": "fill - Stretch to fill space"}
+                    {"value": "fill", "label": "fill - Stretch to fill space"},
                 ],
                 "default": "contain",
-                "help": "How the image should fit within its container"
+                "help": "How the image should fit within its container",
             },
             {
                 "name": "bg",
@@ -125,11 +130,17 @@ MODULE_INFO = {
                 "label": "Resize Mode",
                 "options": [
                     {"value": "crop", "label": "crop - Center and crop to exact size"},
-                    {"value": "pad", "label": "pad - Add borders to maintain aspect ratio"},
-                    {"value": "stretch", "label": "stretch - Distort image to exact size"}
+                    {
+                        "value": "pad",
+                        "label": "pad - Add borders to maintain aspect ratio",
+                    },
+                    {
+                        "value": "stretch",
+                        "label": "stretch - Distort image to exact size",
+                    },
                 ],
                 "default": "crop",
-                "help": "How to resize image to target dimensions during preprocessing"
+                "help": "How to resize image to target dimensions during preprocessing",
             },
             {
                 "name": "no_crop_width",
@@ -179,10 +190,21 @@ MODULE_INFO = {
     "WeatherModule": {
         "name": "Weather",
         "params": [
-            {"name": "location", "type": "text", "label": "Location", "default": "Detroit"},
-            {"name": "unit", "type": "select", "label": "Temperature Unit", "options": ["C", "F"], "default": "C"}
-        ]
-    }
+            {
+                "name": "location",
+                "type": "text",
+                "label": "Location",
+                "default": "Princeton",
+            },
+            {
+                "name": "unit",
+                "type": "select",
+                "label": "Temperature Unit",
+                "options": ["C", "F"],
+                "default": "F",
+            },
+        ],
+    },
 }
 
 
@@ -212,39 +234,37 @@ async def upload_image(file: UploadFile = File(...)):
         if not file.content_type or not file.content_type.startswith("image/"):
             raise HTTPException(
                 status_code=400,
-                detail=f"Invalid file type. Expected image, got {file.content_type}"
+                detail=f"Invalid file type. Expected image, got {file.content_type}",
             )
-        
+
         # Generate unique filename
         import time
+
         timestamp = int(time.time() * 1000)
         file_extension = os.path.splitext(file.filename)[1] or ".png"
         unique_filename = f"upload_{timestamp}{file_extension}"
-        
+
         # Save file
         file_path = uploads_dir / unique_filename
         content = await file.read()
         with open(file_path, "wb") as f:
             f.write(content)
-        
+
         # Return relative path that will work in the generated HTML
         relative_path = f"/uploads/{unique_filename}"
-        
+
         return JSONResponse(
             content={
                 "success": True,
                 "file_path": relative_path,
-                "absolute_path": str(file_path.absolute())
+                "absolute_path": str(file_path.absolute()),
             }
         )
-    
+
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Error uploading file: {str(e)}"
-        )
+        raise HTTPException(status_code=500, detail=f"Error uploading file: {str(e)}")
 
 
 @app.post("/generate")
@@ -252,7 +272,7 @@ async def generate_dashboard(config: DashboardConfig):
     """Generate dashboard HTML from configuration"""
     try:
         logging.info("🔄 Starting dashboard generation...")
-        
+
         # Validate layout
         logging.info(f"✓ Validating layout: {config.layout}")
         if config.layout not in LAYOUTS:
@@ -294,7 +314,7 @@ async def generate_dashboard(config: DashboardConfig):
                     no_crop_width = params.get("no_crop_width", "false") == "true"
                     no_crop_height = params.get("no_crop_height", "false") == "true"
                     padding_color = params.get("padding_color", "#000000")
-                    
+
                     if use_resize:
                         try:
                             resize_width = int(params.get("resize_width", 0))
@@ -302,7 +322,7 @@ async def generate_dashboard(config: DashboardConfig):
                         except (ValueError, TypeError):
                             resize_width = None
                             resize_height = None
-                    
+
                     modules_map[slot] = ImageModule(
                         src=params.get("src", ""),
                         fit=params.get("fit", "contain"),
@@ -333,7 +353,7 @@ async def generate_dashboard(config: DashboardConfig):
                 elif module_type == "WeatherModule":
                     modules_map[slot] = WeatherModule(
                         location=params.get("location", "Detroit"),
-                        unit=params.get("unit", "C")
+                        unit=params.get("unit", "C"),
                     )
 
                 else:
@@ -352,28 +372,28 @@ async def generate_dashboard(config: DashboardConfig):
         dashboard = Dashboard(config.layout, modules_map)
         html_content = dashboard.render_html()
         logging.info(f"✓ HTML generated ({len(html_content)} bytes)")
-        
+
         # Save to file
         output_path = Path(__file__).parent / "dashboard.html"
         logging.info(f"💾 Saving dashboard to {output_path}")
         with open(output_path, "w") as f:
             f.write(html_content)
         logging.info("✓ Dashboard saved successfully")
-        
+
         # Attempt to render on hardware display
         logging.info("🖥️  Attempting to render on hardware display...")
         display_result = await render_to_display(html_content, output_path)
         logging.info(f"✓ Display render complete: {display_result}")
-        
+
         return JSONResponse(
             content={
                 "success": True,
                 "message": "Dashboard generated successfully!",
                 "file_path": str(output_path.absolute()),
-                "display_status": display_result
+                "display_status": display_result,
             }
         )
-        
+
         logging.info("✅ Dashboard generation completed successfully!")
 
     except HTTPException:
@@ -387,35 +407,26 @@ async def generate_dashboard(config: DashboardConfig):
 async def render_to_display(html_content: str, html_path: Path) -> dict:
     """Render dashboard HTML to hardware display with change detection."""
     global current_html, current_image_hash
-    
+
     if not DISPLAY_AVAILABLE or display is None:
         logging.info("⊘ Display hardware not available, skipping")
-        return {
-            "rendered": False,
-            "reason": "Display hardware not available"
-        }
-    
+        return {"rendered": False, "reason": "Display hardware not available"}
+
     try:
         # Check 1: Has HTML changed?
         if current_html is not None and current_html == html_content:
             logging.info("⊘ HTML unchanged, skipping display update")
-            return {
-                "rendered": False,
-                "reason": "HTML content unchanged"
-            }
-        
+            return {"rendered": False, "reason": "HTML content unchanged"}
+
         # Take screenshot of HTML
         logging.info("📸 Taking screenshot of dashboard...")
         img = take_screenshot(str(html_path.absolute()))
-        
+
         if img is None:
             logging.error("❌ Failed to take screenshot")
-            return {
-                "rendered": False,
-                "reason": "Failed to take screenshot"
-            }
+            return {"rendered": False, "reason": "Failed to take screenshot"}
         logging.info("✓ Screenshot captured successfully")
-        
+
         # Check 2: Has image changed?
         logging.info("🔍 Checking if image content has changed...")
         new_hash = compute_hash(img)
@@ -425,30 +436,27 @@ async def render_to_display(html_content: str, html_path: Path) -> dict:
             current_html = html_content
             return {
                 "rendered": False,
-                "reason": "Image content unchanged (same visual output)"
+                "reason": "Image content unchanged (same visual output)",
             }
-        
+
         # Render to display
         logging.info("🖥️  Rendering to hardware display...")
         display.show_image(img)
-        
+
         # Update state
         current_html = html_content
         current_image_hash = new_hash
-        
+
         logging.info(f"✅ Successfully rendered to display (hash: {new_hash[:8]}...)")
         return {
             "rendered": True,
             "reason": "Successfully rendered to display",
-            "image_hash": new_hash[:16]  # First 16 chars of hash
+            "image_hash": new_hash[:16],  # First 16 chars of hash
         }
-        
+
     except Exception as e:
         logging.error(f"Error rendering to display: {e}")
-        return {
-            "rendered": False,
-            "reason": f"Error: {str(e)}"
-        }
+        return {"rendered": False, "reason": f"Error: {str(e)}"}
 
 
 @app.get("/display/status")
@@ -458,7 +466,7 @@ async def display_status():
         "available": DISPLAY_AVAILABLE,
         "initialized": display is not None,
         "has_content": current_html is not None,
-        "current_hash": current_image_hash[:16] if current_image_hash else None
+        "current_hash": current_image_hash[:16] if current_image_hash else None,
     }
 
 
@@ -466,47 +474,43 @@ async def display_status():
 async def refresh_display():
     """Manually force refresh of display with current dashboard."""
     global current_html, current_image_hash
-    
+
     if not DISPLAY_AVAILABLE or display is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Display hardware not available"
-        )
-    
+        raise HTTPException(status_code=503, detail="Display hardware not available")
+
     # Check if we have a dashboard to display
     dashboard_path = Path(__file__).parent / "dashboard.html"
     if not dashboard_path.exists():
         raise HTTPException(
             status_code=404,
-            detail="No dashboard.html found. Generate a dashboard first."
+            detail="No dashboard.html found. Generate a dashboard first.",
         )
-    
+
     try:
         # Read current HTML
         with open(dashboard_path, "r") as f:
             html_content = f.read()
-        
+
         # Force reset state to trigger re-render
         old_hash = current_image_hash
         current_html = None
         current_image_hash = None
-        
+
         # Render to display
         result = await render_to_display(html_content, dashboard_path)
-        
+
         return JSONResponse(
             content={
                 "success": result["rendered"],
                 "previous_hash": old_hash[:16] if old_hash else None,
                 "new_hash": current_image_hash[:16] if current_image_hash else None,
-                "display_status": result
+                "display_status": result,
             }
         )
-        
+
     except Exception as e:
         raise HTTPException(
-            status_code=500,
-            detail=f"Failed to refresh display: {str(e)}"
+            status_code=500, detail=f"Failed to refresh display: {str(e)}"
         )
 
 
@@ -516,7 +520,7 @@ async def health_check():
     return {
         "status": "ok",
         "display_available": DISPLAY_AVAILABLE,
-        "display_initialized": display is not None
+        "display_initialized": display is not None,
     }
 
 
