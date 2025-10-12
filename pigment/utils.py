@@ -113,7 +113,7 @@ def resize_image(
     raise ValueError(f"Unknown mode: {mode}")
 
 
-def take_screenshot(target, dimensions, timeout_ms=None):
+def take_screenshot(target, dimensions=(800, 480), timeout_ms=None):
     image = None
     try:
         # Create a temporary output file for the screenshot
