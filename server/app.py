@@ -1,7 +1,8 @@
 import base64
 import os
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Optional
+import logging
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -19,6 +20,15 @@ from pigment.dashboard import (
     ToDoListModule,
     WeatherModule,
 )
+from pigment.utils import take_screenshot, compute_hash
+
+# Optional display support (hardware may not be available)
+try:
+    from pigment.display import Display
+    DISPLAY_AVAILABLE = True
+except ImportError:
+    DISPLAY_AVAILABLE = False
+    logging.warning("Display hardware not available. Dashboard will only be saved to file.")
 
 app = FastAPI(title="Dashboard Configuration UI")
 
@@ -30,6 +40,20 @@ uploads_dir.mkdir(exist_ok=True)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 templates = Jinja2Templates(directory="templates")
+
+# Initialize display hardware if available
+display: Optional[Display] = None
+if DISPLAY_AVAILABLE:
+    try:
+        display = Display()
+        logging.info("Display hardware initialized successfully")
+    except Exception as e:
+        logging.error(f"Failed to initialize display hardware: {e}")
+        display = None
+
+# Track current state for change detection
+current_html: Optional[str] = None
+current_image_hash: Optional[str] = None
 
 # Module metadata for the frontend
 MODULE_INFO = {
@@ -310,17 +334,21 @@ async def generate_dashboard(config: DashboardConfig):
         # Create dashboard and render HTML
         dashboard = Dashboard(config.layout, modules_map)
         html_content = dashboard.render_html()
-
+        
         # Save to file
         output_path = Path(__file__).parent / "dashboard.html"
         with open(output_path, "w") as f:
             f.write(html_content)
-
+        
+        # Attempt to render on hardware display
+        display_result = await render_to_display(html_content, output_path)
+        
         return JSONResponse(
             content={
                 "success": True,
                 "message": "Dashboard generated successfully!",
                 "file_path": str(output_path.absolute()),
+                "display_status": display_result
             }
         )
 
@@ -332,10 +360,136 @@ async def generate_dashboard(config: DashboardConfig):
         )
 
 
+async def render_to_display(html_content: str, html_path: Path) -> dict:
+    """Render dashboard HTML to hardware display with change detection."""
+    global current_html, current_image_hash
+    
+    if not DISPLAY_AVAILABLE or display is None:
+        return {
+            "rendered": False,
+            "reason": "Display hardware not available"
+        }
+    
+    try:
+        # Check 1: Has HTML changed?
+        if current_html is not None and current_html == html_content:
+            logging.info("HTML unchanged, skipping display update")
+            return {
+                "rendered": False,
+                "reason": "HTML content unchanged"
+            }
+        
+        # Take screenshot of HTML
+        logging.info("Taking screenshot of dashboard...")
+        img = take_screenshot(str(html_path.absolute()))
+        
+        if img is None:
+            return {
+                "rendered": False,
+                "reason": "Failed to take screenshot"
+            }
+        
+        # Check 2: Has image changed?
+        new_hash = compute_hash(img)
+        if current_image_hash is not None and current_image_hash == new_hash:
+            logging.info("Image unchanged, skipping display update")
+            # Update HTML but not image since they render the same
+            current_html = html_content
+            return {
+                "rendered": False,
+                "reason": "Image content unchanged (same visual output)"
+            }
+        
+        # Render to display
+        logging.info("Rendering to hardware display...")
+        display.show_image(img)
+        
+        # Update state
+        current_html = html_content
+        current_image_hash = new_hash
+        
+        logging.info(f"Successfully rendered to display (hash: {new_hash[:8]}...)")
+        return {
+            "rendered": True,
+            "reason": "Successfully rendered to display",
+            "image_hash": new_hash[:16]  # First 16 chars of hash
+        }
+        
+    except Exception as e:
+        logging.error(f"Error rendering to display: {e}")
+        return {
+            "rendered": False,
+            "reason": f"Error: {str(e)}"
+        }
+
+
+@app.get("/display/status")
+async def display_status():
+    """Get current display status and state."""
+    return {
+        "available": DISPLAY_AVAILABLE,
+        "initialized": display is not None,
+        "has_content": current_html is not None,
+        "current_hash": current_image_hash[:16] if current_image_hash else None
+    }
+
+
+@app.post("/display/refresh")
+async def refresh_display():
+    """Manually force refresh of display with current dashboard."""
+    global current_html, current_image_hash
+    
+    if not DISPLAY_AVAILABLE or display is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Display hardware not available"
+        )
+    
+    # Check if we have a dashboard to display
+    dashboard_path = Path(__file__).parent / "dashboard.html"
+    if not dashboard_path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="No dashboard.html found. Generate a dashboard first."
+        )
+    
+    try:
+        # Read current HTML
+        with open(dashboard_path, "r") as f:
+            html_content = f.read()
+        
+        # Force reset state to trigger re-render
+        old_hash = current_image_hash
+        current_html = None
+        current_image_hash = None
+        
+        # Render to display
+        result = await render_to_display(html_content, dashboard_path)
+        
+        return JSONResponse(
+            content={
+                "success": result["rendered"],
+                "previous_hash": old_hash[:16] if old_hash else None,
+                "new_hash": current_image_hash[:16] if current_image_hash else None,
+                "display_status": result
+            }
+        )
+        
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to refresh display: {str(e)}"
+        )
+
+
 @app.get("/health")
 async def health_check():
     """Health check endpoint"""
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "display_available": DISPLAY_AVAILABLE,
+        "display_initialized": display is not None
+    }
 
 
 if __name__ == "__main__":

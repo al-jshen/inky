@@ -6,3 +6,6 @@ psutil
 markdown
 requests
 Pillow
+
+# Optional: For hardware display support
+# inky

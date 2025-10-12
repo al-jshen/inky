@@ -580,7 +580,22 @@
                 const result = await response.json();
                 
                 if (response.ok) {
-                    showMessage(`${result.message}<br>File saved to: ${result.file_path}`, 'success');
+                    let message = `${result.message}<br>File saved to: ${result.file_path}`;
+                    
+                    // Add display status if available
+                    if (result.display_status) {
+                        const ds = result.display_status;
+                        if (ds.rendered) {
+                            message += `<br><br>🖥️ <strong>Display:</strong> Rendered successfully!`;
+                            if (ds.image_hash) {
+                                message += `<br>Image hash: ${ds.image_hash}`;
+                            }
+                        } else {
+                            message += `<br><br>🖥️ <strong>Display:</strong> ${ds.reason}`;
+                        }
+                    }
+                    
+                    showMessage(message, 'success');
                 } else {
                     showMessage(`Error: ${result.detail}`, 'error');
                 }

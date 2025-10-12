@@ -7,13 +7,15 @@ A FastAPI web application for configuring and generating custom dashboard HTML f
 - **Interactive Configuration UI**: Web-based interface to select layouts and configure modules
 - **Dynamic Form Generation**: Automatically generates appropriate input fields based on selected modules
 - **Multiple Layout Options**: Support for 2x2, left_big, top_big, 1x2, and fullscreen layouts
+- **Hardware Display Integration**: Automatic rendering to e-ink/display hardware (optional)
+- **Smart Change Detection**: Only updates hardware display when content actually changes
 - **Rich Module Library**: 
   - Clock Module (displays current time)
   - System Stats Module (CPU and RAM usage)
-  - Image Module (display images with custom fit modes)
+  - Image Module (display images with custom fit modes and preprocessing)
   - To-Do List Module (customizable task lists)
   - Markdown Text Module (render markdown content)
-  - Weather Module (fetch and display weather data)
+  - Weather Module (fetch and display weather data with detailed metrics)
 
 ## Installation
 
@@ -124,8 +126,47 @@ Generates a dashboard HTML file based on the provided configuration.
 }
 ```
 
+### `GET /display/status`
+Get current display hardware status.
+
+**Response:**
+```json
+{
+  "available": true,
+  "initialized": true,
+  "has_content": true,
+  "current_hash": "a3f5b8c1d2e4f6a7"
+}
+```
+
+### `POST /display/refresh`
+Manually force refresh of display hardware with current dashboard.
+
+**Response:**
+```json
+{
+  "success": true,
+  "previous_hash": "a3f5b8c1d2e4f6a7",
+  "new_hash": "b4f6c9d2e5a7f8b9",
+  "display_status": {
+    "rendered": true,
+    "reason": "Successfully rendered to display",
+    "image_hash": "b4f6c9d2e5a7f8b9"
+  }
+}
+```
+
 ### `GET /health`
 Health check endpoint.
+
+**Response:**
+```json
+{
+  "status": "ok",
+  "display_available": true,
+  "display_initialized": true
+}
+```
 
 ## Project Structure
 
@@ -208,6 +249,125 @@ To run in development mode with auto-reload:
 ```bash
 uvicorn app:app --reload --host 0.0.0.0 --port 8000
 ```
+
+## Hardware Display Integration
+
+The server includes optional integration with e-ink/display hardware via the `Display` class. When hardware is available, dashboards are automatically rendered to the physical display.
+
+### Requirements
+
+- Compatible display hardware (e.g., Inky impression)
+- `inky` Python library installed
+- `chromium-headless-shell` for taking screenshots
+
+### How It Works
+
+1. **Automatic Detection**: Server attempts to initialize display hardware on startup
+2. **Dashboard Generation**: When you generate a dashboard via the UI
+3. **Change Detection (HTML)**: Compares new HTML with previously displayed HTML
+   - If identical, skips rendering (saves time)
+4. **Screenshot Generation**: Converts HTML to PNG using `take_screenshot()`
+5. **Change Detection (Image)**: Compares image hash with previous hash using `compute_hash()`
+   - If visually identical, skips rendering (saves display cycles)
+6. **Hardware Rendering**: Only updates display if content actually changed
+
+### Smart Change Detection
+
+The system performs **two levels of change detection** to minimize unnecessary display updates:
+
+#### Level 1: HTML Comparison
+```python
+if current_html == new_html:
+    return "HTML unchanged, skipping"
+```
+- Fastest check (string comparison)
+- Catches exact duplicates immediately
+- Example: Regenerating same config twice
+
+#### Level 2: Image Hash Comparison
+```python
+image_hash = compute_hash(screenshot)
+if current_hash == image_hash:
+    return "Visual output unchanged, skipping"
+```
+- Catches visually identical outputs
+- Example: Clock showing same time, weather unchanged
+- Uses SHA-256 hash of image bytes
+
+### Benefits
+
+✅ **Efficient**: Only renders when content actually changes  
+✅ **Fast**: HTML comparison is instant  
+✅ **Reliable**: Image hash catches subtle differences  
+✅ **Hardware-friendly**: Minimizes e-ink refresh cycles  
+✅ **Graceful Degradation**: Works without hardware (file-only mode)
+
+### Display Status
+
+Check hardware status:
+```bash
+curl http://localhost:8000/display/status
+```
+
+Response:
+```json
+{
+  "available": true,
+  "initialized": true,
+  "has_content": true,
+  "current_hash": "a3f5b8c1d2e4f6a7"
+}
+```
+
+### Manual Refresh
+
+Force display update:
+```bash
+curl -X POST http://localhost:8000/display/refresh
+```
+
+This resets change detection and forces a re-render of the current dashboard.
+
+### Response Messages
+
+When generating dashboards, the response includes display status:
+
+**Success (rendered):**
+```
+Dashboard generated successfully!
+File saved to: /path/to/dashboard.html
+🖥️ Display: Rendered successfully!
+Image hash: b4f6c9d2e5a7f8b9
+```
+
+**Success (skipped - unchanged):**
+```
+Dashboard generated successfully!
+File saved to: /path/to/dashboard.html
+🖥️ Display: HTML content unchanged
+```
+
+**Success (skipped - same visual):**
+```
+Dashboard generated successfully!
+File saved to: /path/to/dashboard.html
+🖥️ Display: Image content unchanged (same visual output)
+```
+
+**No Hardware:**
+```
+Dashboard generated successfully!
+File saved to: /path/to/dashboard.html
+🖥️ Display: Display hardware not available
+```
+
+### Without Hardware
+
+The server works perfectly fine without display hardware:
+- Dashboards are still generated and saved to `dashboard.html`
+- Screenshot can still be taken (requires `chromium-headless-shell`)
+- Display-specific features gracefully disabled
+- All other functionality remains available
 
 ## Troubleshooting
 
