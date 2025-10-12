@@ -241,7 +241,10 @@ async def upload_image(file: UploadFile = File(...)):
 async def generate_dashboard(config: DashboardConfig):
     """Generate dashboard HTML from configuration"""
     try:
+        logging.info("🔄 Starting dashboard generation...")
+        
         # Validate layout
+        logging.info(f"✓ Validating layout: {config.layout}")
         if config.layout not in LAYOUTS:
             raise HTTPException(
                 status_code=400, detail=f"Invalid layout: {config.layout}"
@@ -250,6 +253,7 @@ async def generate_dashboard(config: DashboardConfig):
         layout_slots = LAYOUTS[config.layout]["slots"]
 
         # Validate that all slots have modules
+        logging.info(f"✓ Validating modules for {len(layout_slots)} slots")
         if set(config.modules.keys()) != set(layout_slots):
             raise HTTPException(
                 status_code=400,
@@ -257,10 +261,12 @@ async def generate_dashboard(config: DashboardConfig):
             )
 
         # Instantiate modules
+        logging.info("🔨 Creating module instances...")
         modules_map = {}
         for slot, module_config in config.modules.items():
             module_type = module_config.type
             params = module_config.params
+            logging.info(f"  - Creating {module_type} for slot '{slot}'")
 
             try:
                 if module_type == "ClockModule":
@@ -332,16 +338,22 @@ async def generate_dashboard(config: DashboardConfig):
                 )
 
         # Create dashboard and render HTML
+        logging.info("📝 Generating HTML dashboard...")
         dashboard = Dashboard(config.layout, modules_map)
         html_content = dashboard.render_html()
+        logging.info(f"✓ HTML generated ({len(html_content)} bytes)")
         
         # Save to file
         output_path = Path(__file__).parent / "dashboard.html"
+        logging.info(f"💾 Saving dashboard to {output_path}")
         with open(output_path, "w") as f:
             f.write(html_content)
+        logging.info("✓ Dashboard saved successfully")
         
         # Attempt to render on hardware display
+        logging.info("🖥️  Attempting to render on hardware display...")
         display_result = await render_to_display(html_content, output_path)
+        logging.info(f"✓ Display render complete: {display_result}")
         
         return JSONResponse(
             content={
@@ -351,6 +363,8 @@ async def generate_dashboard(config: DashboardConfig):
                 "display_status": display_result
             }
         )
+        
+        logging.info("✅ Dashboard generation completed successfully!")
 
     except HTTPException:
         raise
@@ -365,6 +379,7 @@ async def render_to_display(html_content: str, html_path: Path) -> dict:
     global current_html, current_image_hash
     
     if not DISPLAY_AVAILABLE or display is None:
+        logging.info("⊘ Display hardware not available, skipping")
         return {
             "rendered": False,
             "reason": "Display hardware not available"
@@ -373,26 +388,29 @@ async def render_to_display(html_content: str, html_path: Path) -> dict:
     try:
         # Check 1: Has HTML changed?
         if current_html is not None and current_html == html_content:
-            logging.info("HTML unchanged, skipping display update")
+            logging.info("⊘ HTML unchanged, skipping display update")
             return {
                 "rendered": False,
                 "reason": "HTML content unchanged"
             }
         
         # Take screenshot of HTML
-        logging.info("Taking screenshot of dashboard...")
+        logging.info("📸 Taking screenshot of dashboard...")
         img = take_screenshot(str(html_path.absolute()))
         
         if img is None:
+            logging.error("❌ Failed to take screenshot")
             return {
                 "rendered": False,
                 "reason": "Failed to take screenshot"
             }
+        logging.info("✓ Screenshot captured successfully")
         
         # Check 2: Has image changed?
+        logging.info("🔍 Checking if image content has changed...")
         new_hash = compute_hash(img)
         if current_image_hash is not None and current_image_hash == new_hash:
-            logging.info("Image unchanged, skipping display update")
+            logging.info("⊘ Image unchanged, skipping display update")
             # Update HTML but not image since they render the same
             current_html = html_content
             return {
@@ -401,14 +419,14 @@ async def render_to_display(html_content: str, html_path: Path) -> dict:
             }
         
         # Render to display
-        logging.info("Rendering to hardware display...")
+        logging.info("🖥️  Rendering to hardware display...")
         display.show_image(img)
         
         # Update state
         current_html = html_content
         current_image_hash = new_hash
         
-        logging.info(f"Successfully rendered to display (hash: {new_hash[:8]}...)")
+        logging.info(f"✅ Successfully rendered to display (hash: {new_hash[:8]}...)")
         return {
             "rendered": True,
             "reason": "Successfully rendered to display",

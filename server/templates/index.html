@@ -179,6 +179,100 @@
             opacity: 0.6;
             pointer-events: none;
         }
+        
+        .progress-container {
+            margin-top: 1.5rem;
+            padding: 1rem;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border: 2px solid #e0e0e0;
+            display: none;
+        }
+        
+        .progress-container.show {
+            display: block;
+        }
+        
+        .progress-title {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 0.75rem;
+            font-size: 1rem;
+        }
+        
+        .progress-steps {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        
+        .progress-step {
+            display: flex;
+            align-items: center;
+            padding: 0.5rem;
+            background: white;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            color: #666;
+        }
+        
+        .progress-step .icon {
+            width: 24px;
+            height: 24px;
+            margin-right: 0.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        
+        .progress-step.pending .icon {
+            color: #aaa;
+        }
+        
+        .progress-step.running .icon {
+            color: #667eea;
+        }
+        
+        .progress-step.running .icon::before {
+            content: "⏳";
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+        
+        .progress-step.completed .icon::before {
+            content: "✓";
+            color: #28a745;
+            font-weight: bold;
+        }
+        
+        .progress-step.failed .icon::before {
+            content: "✗";
+            color: #dc3545;
+            font-weight: bold;
+        }
+        
+        .progress-step.pending .icon::before {
+            content: "○";
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .progress-step.running {
+            background: #e7f3ff;
+            color: #333;
+        }
+        
+        .progress-step.completed {
+            color: #155724;
+        }
+        
+        .progress-step.failed {
+            color: #721c24;
+            background: #f8d7da;
+        }
     </style>
 </head>
 <body>
@@ -211,6 +305,33 @@
             <button type="submit" id="submitBtn">Generate Dashboard</button>
         </form>
         
+        <!-- Progress Tracker -->
+        <div id="progressContainer" class="progress-container">
+            <div class="progress-title">🔄 Generation Progress</div>
+            <div class="progress-steps" id="progressSteps">
+                <div class="progress-step pending" data-step="validate">
+                    <span class="icon"></span>
+                    <span class="text">Validating configuration</span>
+                </div>
+                <div class="progress-step pending" data-step="modules">
+                    <span class="icon"></span>
+                    <span class="text">Creating modules</span>
+                </div>
+                <div class="progress-step pending" data-step="html">
+                    <span class="icon"></span>
+                    <span class="text">Generating HTML</span>
+                </div>
+                <div class="progress-step pending" data-step="screenshot">
+                    <span class="icon"></span>
+                    <span class="text">Taking screenshot</span>
+                </div>
+                <div class="progress-step pending" data-step="display">
+                    <span class="icon"></span>
+                    <span class="text">Rendering to hardware display</span>
+                </div>
+            </div>
+        </div>
+        
         <!-- Messages -->
         <div id="message" class="message"></div>
     </div>
@@ -226,6 +347,8 @@
         const form = document.getElementById('dashboardForm');
         const messageDiv = document.getElementById('message');
         const submitBtn = document.getElementById('submitBtn');
+        const progressContainer = document.getElementById('progressContainer');
+        const progressSteps = document.getElementById('progressSteps');
         
         // Update slots when layout changes
         layoutSelect.addEventListener('change', function() {
@@ -568,6 +691,19 @@
             try {
                 submitBtn.classList.add('loading');
                 submitBtn.textContent = 'Generating...';
+                messageDiv.classList.remove('show');
+                
+                // Show and reset progress tracker
+                progressContainer.classList.add('show');
+                resetProgressSteps();
+                
+                // Simulate progress updates (since we don't have SSE)
+                updateProgressStep('validate', 'running');
+                await sleep(100);
+                updateProgressStep('validate', 'completed');
+                
+                updateProgressStep('modules', 'running');
+                await sleep(100);
                 
                 const response = await fetch('/generate', {
                     method: 'POST',
@@ -580,6 +716,39 @@
                 const result = await response.json();
                 
                 if (response.ok) {
+                    // Complete remaining steps
+                    updateProgressStep('modules', 'completed');
+                    updateProgressStep('html', 'running');
+                    await sleep(100);
+                    updateProgressStep('html', 'completed');
+                    
+                    // Check if screenshot was taken
+                    if (result.display_status) {
+                        updateProgressStep('screenshot', 'running');
+                        await sleep(100);
+                        if (result.display_status.rendered || result.display_status.reason.includes('screenshot')) {
+                            updateProgressStep('screenshot', 'completed');
+                            updateProgressStep('display', 'running');
+                            await sleep(100);
+                            
+                            if (result.display_status.rendered) {
+                                updateProgressStep('display', 'completed');
+                            } else if (result.display_status.reason.includes('not available')) {
+                                updateProgressStep('display', 'completed', '⊘ Hardware not available');
+                            } else if (result.display_status.reason.includes('unchanged')) {
+                                updateProgressStep('display', 'completed', '⊘ Content unchanged, skipped');
+                            } else {
+                                updateProgressStep('display', 'failed', result.display_status.reason);
+                            }
+                        } else {
+                            updateProgressStep('screenshot', 'failed');
+                            updateProgressStep('display', 'failed', 'Skipped due to screenshot failure');
+                        }
+                    } else {
+                        updateProgressStep('screenshot', 'completed', '⊘ Skipped');
+                        updateProgressStep('display', 'completed', '⊘ Skipped');
+                    }
+                    
                     let message = `${result.message}<br>File saved to: ${result.file_path}`;
                     
                     // Add display status if available
@@ -597,9 +766,18 @@
                     
                     showMessage(message, 'success');
                 } else {
+                    // Mark current step as failed
+                    const runningStep = document.querySelector('.progress-step.running');
+                    if (runningStep) {
+                        updateProgressStep(runningStep.dataset.step, 'failed', result.detail);
+                    }
                     showMessage(`Error: ${result.detail}`, 'error');
                 }
             } catch (error) {
+                const runningStep = document.querySelector('.progress-step.running');
+                if (runningStep) {
+                    updateProgressStep(runningStep.dataset.step, 'failed', error.message);
+                }
                 showMessage(`Error: ${error.message}`, 'error');
             } finally {
                 submitBtn.classList.remove('loading');
@@ -615,6 +793,33 @@
             setTimeout(() => {
                 messageDiv.classList.remove('show');
             }, 10000);
+        }
+        
+        function resetProgressSteps() {
+            const steps = progressSteps.querySelectorAll('.progress-step');
+            steps.forEach(step => {
+                step.className = 'progress-step pending';
+                const textSpan = step.querySelector('.text');
+                const originalText = textSpan.textContent.split(' - ')[0];
+                textSpan.textContent = originalText;
+            });
+        }
+        
+        function updateProgressStep(stepName, status, customText = null) {
+            const step = progressSteps.querySelector(`[data-step="${stepName}"]`);
+            if (!step) return;
+            
+            step.className = `progress-step ${status}`;
+            
+            if (customText) {
+                const textSpan = step.querySelector('.text');
+                const originalText = textSpan.textContent.split(' - ')[0];
+                textSpan.textContent = `${originalText} - ${customText}`;
+            }
+        }
+        
+        function sleep(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
         }
     </script>
 </body>
