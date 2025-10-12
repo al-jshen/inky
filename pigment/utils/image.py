@@ -1,4 +1,24 @@
 from PIL import Image, ImageEnhance
+import requests
+from io import BytesIO
+import logging
+import os
+import hashlib
+import tempfile
+import subprocess
+
+logger = logging.getLogger(__name__)
+
+
+def download_image(image_url: str):
+    response = requests.get(image_url)
+    img = None
+    if 200 <= response.status_code < 300 or response.status_code == 304:
+        img = Image.open(BytesIO(response.content))
+    else:
+        logger.error(f"Received non-200 response from {image_url}: status_code: {response.status_code}")
+    return img
+
 
 def compute_hash(image: Image):
     """Compute SHA-256 hash of an image."""
@@ -92,3 +112,52 @@ def resize_image(
 
     raise ValueError(f"Unknown mode: {mode}")
 
+
+
+def take_screenshot(target, dimensions, timeout_ms=None):
+    image = None
+    try:
+        # Create a temporary output file for the screenshot
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as img_file:
+            img_file_path = img_file.name
+
+        command = [
+            "chromium-headless-shell",
+            target,
+            "--headless=old",
+            f"--screenshot={img_file_path}",
+            f"--window-size={dimensions[0]},{dimensions[1]}",
+            "--disable-dev-shm-usage",
+            "--disable-gpu",
+            "--use-gl=swiftshader",
+            "--hide-scrollbars",
+            "--in-process-gpu",
+            "--js-flags=--jitless",
+            "--disable-zero-copy",
+            "--disable-gpu-memory-buffer-compositor-resources",
+            "--disable-extensions",
+            "--disable-plugins",
+            "--mute-audio",
+            "--no-sandbox"
+        ]
+        if timeout_ms:
+            command.append(f"--timeout={timeout_ms}")
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+        # Check if the process failed or the output file is missing
+        if result.returncode != 0 or not os.path.exists(img_file_path):
+            logger.error("Failed to take screenshot:")
+            logger.error(result.stderr.decode('utf-8'))
+            return None
+
+        # Load the image using PIL
+        with Image.open(img_file_path) as img:
+            image = img.copy()
+
+        # Remove image files
+        os.remove(img_file_path)
+
+    except Exception as e:
+        logger.error(f"Failed to take screenshot: {str(e)}")
+
+    return image
