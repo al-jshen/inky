@@ -129,8 +129,11 @@ class ImageModule(Module):
         no_crop_height: prevent vertical cropping in crop mode
         padding_color: RGB tuple or hex string for padding (default: black)
         """
-        if not src.startswith("http") and not os.path.exists(src):
-            raise ValueError(f"Image not found: {src}")
+        # Validate image source
+        if not src.startswith("http") and not src.startswith("/uploads/"):
+            # For local file paths, check if they exist
+            if not os.path.exists(src):
+                raise ValueError(f"Image not found: {src}")
         
         self.original_src = src
         self.fit = fit
@@ -167,6 +170,11 @@ class ImageModule(Module):
                 img = download_image(self.original_src)
                 if img is None:
                     return self.original_src
+            elif self.original_src.startswith("/uploads/"):
+                # Convert web path to file system path
+                # Assumes we're running from server directory
+                file_path = Path(__file__).parent.parent / "server" / self.original_src.lstrip("/")
+                img = Image.open(file_path)
             else:
                 img = Image.open(self.original_src)
             
