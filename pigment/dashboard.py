@@ -1,40 +1,34 @@
-from abc import ABC, abstractmethod
+import base64
 import datetime
-import psutil
 import os
+from abc import ABC, abstractmethod
+from io import BytesIO
+from pathlib import Path
+
 import markdown
+import psutil
 import requests
 from PIL import Image
-from pathlib import Path
-import tempfile
-import base64
-from io import BytesIO
 
-from .utils import resize_image, download_image
-
+from .utils import download_image, resize_image
 
 LAYOUTS = {
     "2x2": {
         "grid_template": "repeat(2, 1fr) / repeat(2, 1fr)",
-        "slots": ["top_left", "top_right", "bottom_left", "bottom_right"]
+        "slots": ["top_left", "top_right", "bottom_left", "bottom_right"],
     },
     "left_big": {
         "grid_template": "repeat(2, 1fr) / 2fr 1fr",
-        "slots": ["left", "top_right", "bottom_right"]
+        "slots": ["left", "top_right", "bottom_right"],
     },
     "top_big": {
         "grid_template": "1fr 1fr / 1fr",
-        "slots": ["top", "bottom_left", "bottom_right"]
+        "slots": ["top", "bottom_left", "bottom_right"],
     },
-    "1x2": {
-        "grid_template": "1fr / repeat(2, 1fr)",
-        "slots": ["left", "right"]
-    },
-    "fullscreen": {
-        "grid_template": "1fr / 1fr",
-        "slots": ["main"]
-    }
+    "1x2": {"grid_template": "1fr / repeat(2, 1fr)", "slots": ["left", "right"]},
+    "fullscreen": {"grid_template": "1fr / 1fr", "slots": ["main"]},
 }
+
 
 class Dashboard:
     def __init__(self, layout_name, modules_map):
@@ -101,6 +95,7 @@ class ClockModule(Module):
         </div>
         """
 
+
 class SystemStatsModule(Module):
     def render(self):
         cpu = psutil.cpu_percent()
@@ -114,10 +109,18 @@ class SystemStatsModule(Module):
 
 
 class ImageModule(Module):
-    def __init__(self, src, fit="contain", bg="#000", 
-                 resize_width=None, resize_height=None, 
-                 resize_mode=None, no_crop_width=False, no_crop_height=False,
-                 padding_color=None):
+    def __init__(
+        self,
+        src,
+        fit="contain",
+        bg="#000",
+        resize_width=None,
+        resize_height=None,
+        resize_mode=None,
+        no_crop_width=False,
+        no_crop_height=False,
+        padding_color=None,
+    ):
         """
         src: path to image file or URL
         fit: CSS object-fit mode: "contain", "cover", "fill", etc.
@@ -134,7 +137,7 @@ class ImageModule(Module):
             # For local file paths, check if they exist
             if not os.path.exists(src):
                 raise ValueError(f"Image not found: {src}")
-        
+
         self.original_src = src
         self.fit = fit
         self.bg = bg
@@ -143,18 +146,20 @@ class ImageModule(Module):
         self.resize_mode = resize_mode or "crop"
         self.no_crop_width = no_crop_width
         self.no_crop_height = no_crop_height
-        
+
         # Parse padding color
         if padding_color:
             if isinstance(padding_color, str):
                 # Convert hex to RGB
-                padding_color = padding_color.lstrip('#')
-                self.padding_color = tuple(int(padding_color[i:i+2], 16) for i in (0, 2, 4))
+                padding_color = padding_color.lstrip("#")
+                self.padding_color = tuple(
+                    int(padding_color[i : i + 2], 16) for i in (0, 2, 4)
+                )
             else:
                 self.padding_color = padding_color
         else:
             self.padding_color = (0, 0, 0)
-        
+
         # Process image if resize parameters are provided
         self.src = self._preprocess_image()
 
@@ -163,7 +168,7 @@ class ImageModule(Module):
         # If no resize dimensions specified, return original source
         if not self.resize_width or not self.resize_height:
             return self.original_src
-        
+
         try:
             # Load image
             if self.original_src.startswith("http"):
@@ -173,11 +178,15 @@ class ImageModule(Module):
             elif self.original_src.startswith("/uploads/"):
                 # Convert web path to file system path
                 # Assumes we're running from server directory
-                file_path = Path(__file__).parent.parent / "server" / self.original_src.lstrip("/")
+                file_path = (
+                    Path(__file__).parent.parent
+                    / "server"
+                    / self.original_src.lstrip("/")
+                )
                 img = Image.open(file_path)
             else:
                 img = Image.open(self.original_src)
-            
+
             # Resize image
             target_size = (int(self.resize_width), int(self.resize_height))
             processed_img = resize_image(
@@ -186,18 +195,19 @@ class ImageModule(Module):
                 mode=self.resize_mode,
                 no_crop_width=self.no_crop_width,
                 no_crop_height=self.no_crop_height,
-                padding_color=self.padding_color
+                padding_color=self.padding_color,
             )
-            
+
             # Convert to base64 data URL for embedding
             buffered = BytesIO()
             processed_img.save(buffered, format="PNG")
             img_str = base64.b64encode(buffered.getvalue()).decode()
             return f"data:image/png;base64,{img_str}"
-            
+
         except Exception as e:
             # If preprocessing fails, return original source
             import logging
+
             logging.warning(f"Failed to preprocess image: {e}")
             return self.original_src
 
@@ -207,6 +217,7 @@ class ImageModule(Module):
             <img src="{self.src}" style="max-width:100%;max-height:100%;object-fit:{self.fit};"/>
         </div>
         """
+
 
 class ToDoListModule(Module):
     def __init__(self, title="To Do", items=None):
@@ -232,6 +243,7 @@ class ToDoListModule(Module):
         </div>
         """
 
+
 class MarkdownTextModule(Module):
     def __init__(self, markdown_text):
         self.text = markdown_text
@@ -256,9 +268,10 @@ class MarkdownTextModule(Module):
 class WeatherModule(Module):
     """
     Weather module fetching data from wttr.in.
-    Example URL: https://wttr.in/Detroit?format=j1
+    Example URL: https://wttr.in/Princeton?format=j1
     """
-    def __init__(self, location="Detroit", unit="C"):
+
+    def __init__(self, location="Princeton", unit="F"):
         self.location = location
         self.unit = unit.upper()  # "C" or "F"
         self.temp = None
@@ -276,7 +289,7 @@ class WeatherModule(Module):
             data = resp.json()
             # current_condition is a list of dicts
             current = data.get("current_condition", [{}])[0]
-            
+
             # Get temperature in the selected unit
             if self.unit == "F":
                 self.temp = current.get("temp_F", "N/A")
@@ -284,7 +297,7 @@ class WeatherModule(Module):
             else:
                 self.temp = current.get("temp_C", "N/A")
                 self.feels_like = current.get("FeelsLikeC", "N/A")
-            
+
             self.condition = current.get("weatherDesc", [{}])[0].get("value", "N/A")
             self.humidity = current.get("humidity", "N/A")
             self.uv_index = current.get("uvIndex", "N/A")
@@ -302,8 +315,12 @@ class WeatherModule(Module):
     def render(self):
         self.fetch_weather()
         unit_symbol = "°F" if self.unit == "F" else "°C"
-        icon_html = f'<img src="{self.icon}" alt="{self.condition}" style="height:80px; margin:8px 0;">' if self.icon else ""
-        
+        icon_html = (
+            f'<img src="{self.icon}" alt="{self.condition}" style="height:80px; margin:8px 0;">'
+            if self.icon
+            else ""
+        )
+
         html = f"""
         <div style="display:flex;align-items:center;flex-direction:column;font-family:sans-serif;padding:15px;">
             <h3 style="margin:0 0 10px 0; font-size:32px;">{self.location}</h3>
