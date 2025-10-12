@@ -21,6 +21,10 @@ LAYOUTS = {
     "1x2": {
         "grid_template": "1fr / repeat(2, 1fr)",
         "slots": ["left", "right"]
+    },
+    "fullscreen": {
+        "grid_template": "1fr / 1fr",
+        "slots": ["main"]
     }
 }
 
