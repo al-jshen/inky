@@ -3,6 +3,7 @@ import datetime
 import psutil
 import os
 import markdown
+import requests
 
 
 LAYOUTS = {
@@ -163,3 +164,42 @@ class MarkdownTextModule(Module):
             {html}
         </div>
         """
+
+
+class WeatherModule(BaseModule):
+    """
+    Weather module fetching data from wttr.in.
+    Example URL: http://wttr.in/Detroit?format=j1
+    """
+    def __init__(self, location="Detroit"):
+        self.location = location
+        self.temp_c = None
+        self.condition = None
+        self.icon = None
+
+    def fetch_weather(self):
+        try:
+            url = f"https://wttr.in/{self.location}?format=j1"
+            resp = requests.get(url, timeout=5)
+            data = resp.json()
+            # current_condition is a list of dicts
+            current = data.get("current_condition", [{}])[0]
+            self.temp_c = current.get("temp_C", "N/A")
+            self.condition = current.get("weatherDesc", [{}])[0].get("value", "N/A")
+            self.icon = current.get("weatherIconUrl", [{}])[0].get("value", "")
+        except Exception as e:
+            self.temp_c = "N/A"
+            self.condition = f"Error: {e}"
+            self.icon = ""
+
+    def render_html(self):
+        self.fetch_weather()
+        icon_html = f'<img src="{self.icon}" alt="{self.condition}" style="height:48px">' if self.icon else ""
+        html = f"""
+        <div style="display:flex;align-items:center;flex-direction:column;font-family:sans-serif;">
+            <h3>Weather in {self.location}</h3>
+            {icon_html}
+            <p>{self.temp_c} °C — {self.condition}</p>
+        </div>
+        """
+        return html
