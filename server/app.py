@@ -1,7 +1,9 @@
+import base64
+import os
 from pathlib import Path
 from typing import Any, Dict
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -20,8 +22,13 @@ from pigment.dashboard import (
 
 app = FastAPI(title="Dashboard Configuration UI")
 
+# Create uploads directory if it doesn't exist
+uploads_dir = Path(__file__).parent / "uploads"
+uploads_dir.mkdir(exist_ok=True)
+
 # Mount static files and templates
 app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 templates = Jinja2Templates(directory="templates")
 
 # Module metadata for the frontend
@@ -32,15 +39,29 @@ MODULE_INFO = {
         "name": "Image",
         "params": [
             {
+                "name": "src_type",
+                "type": "select",
+                "label": "Image Source Type",
+                "options": ["url", "upload"],
+                "default": "url",
+            },
+            {
                 "name": "src",
                 "type": "text",
                 "label": "Image URL or Path",
-                "required": True,
+                "required": False,
+            },
+            {
+                "name": "upload",
+                "type": "file",
+                "label": "Upload Image",
+                "required": False,
+                "accept": "image/*",
             },
             {
                 "name": "fit",
                 "type": "select",
-                "label": "Fit Mode",
+                "label": "CSS Fit Mode",
                 "options": ["contain", "cover", "fill"],
                 "default": "contain",
             },
@@ -49,6 +70,52 @@ MODULE_INFO = {
                 "type": "text",
                 "label": "Background Color",
                 "default": "#000",
+            },
+            {
+                "name": "use_resize",
+                "type": "select",
+                "label": "Use Advanced Resize/Crop",
+                "options": ["no", "yes"],
+                "default": "no",
+            },
+            {
+                "name": "resize_width",
+                "type": "text",
+                "label": "Resize Width (px)",
+                "required": False,
+            },
+            {
+                "name": "resize_height",
+                "type": "text",
+                "label": "Resize Height (px)",
+                "required": False,
+            },
+            {
+                "name": "resize_mode",
+                "type": "select",
+                "label": "Resize Mode",
+                "options": ["crop", "pad", "stretch"],
+                "default": "crop",
+            },
+            {
+                "name": "no_crop_width",
+                "type": "select",
+                "label": "No Crop Width (crop mode only)",
+                "options": ["false", "true"],
+                "default": "false",
+            },
+            {
+                "name": "no_crop_height",
+                "type": "select",
+                "label": "No Crop Height (crop mode only)",
+                "options": ["false", "true"],
+                "default": "false",
+            },
+            {
+                "name": "padding_color",
+                "type": "text",
+                "label": "Padding Color (hex for pad mode)",
+                "default": "#000000",
             },
         ],
     },
@@ -78,14 +145,10 @@ MODULE_INFO = {
     "WeatherModule": {
         "name": "Weather",
         "params": [
-            {
-                "name": "location",
-                "type": "text",
-                "label": "Location",
-                "default": "Detroit",
-            }
-        ],
-    },
+            {"name": "location", "type": "text", "label": "Location", "default": "Detroit"},
+            {"name": "unit", "type": "select", "label": "Temperature Unit", "options": ["C", "F"], "default": "C"}
+        ]
+    }
 }
 
 
@@ -105,6 +168,49 @@ async def index(request: Request):
     return templates.TemplateResponse(
         "index.html", {"request": request, "layouts": LAYOUTS, "modules": MODULE_INFO}
     )
+
+
+@app.post("/upload")
+async def upload_image(file: UploadFile = File(...)):
+    """Handle image uploads and return the saved file path"""
+    try:
+        # Validate file type
+        if not file.content_type or not file.content_type.startswith("image/"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid file type. Expected image, got {file.content_type}"
+            )
+        
+        # Generate unique filename
+        import time
+        timestamp = int(time.time() * 1000)
+        file_extension = os.path.splitext(file.filename)[1] or ".png"
+        unique_filename = f"upload_{timestamp}{file_extension}"
+        
+        # Save file
+        file_path = uploads_dir / unique_filename
+        content = await file.read()
+        with open(file_path, "wb") as f:
+            f.write(content)
+        
+        # Return relative path that will work in the generated HTML
+        relative_path = f"/uploads/{unique_filename}"
+        
+        return JSONResponse(
+            content={
+                "success": True,
+                "file_path": relative_path,
+                "absolute_path": str(file_path.absolute())
+            }
+        )
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error uploading file: {str(e)}"
+        )
 
 
 @app.post("/generate")
@@ -140,10 +246,33 @@ async def generate_dashboard(config: DashboardConfig):
                     modules_map[slot] = SystemStatsModule()
 
                 elif module_type == "ImageModule":
+                    # Parse resize parameters
+                    use_resize = params.get("use_resize", "no") == "yes"
+                    resize_width = None
+                    resize_height = None
+                    resize_mode = params.get("resize_mode", "crop")
+                    no_crop_width = params.get("no_crop_width", "false") == "true"
+                    no_crop_height = params.get("no_crop_height", "false") == "true"
+                    padding_color = params.get("padding_color", "#000000")
+                    
+                    if use_resize:
+                        try:
+                            resize_width = int(params.get("resize_width", 0))
+                            resize_height = int(params.get("resize_height", 0))
+                        except (ValueError, TypeError):
+                            resize_width = None
+                            resize_height = None
+                    
                     modules_map[slot] = ImageModule(
                         src=params.get("src", ""),
                         fit=params.get("fit", "contain"),
                         bg=params.get("bg", "#000"),
+                        resize_width=resize_width,
+                        resize_height=resize_height,
+                        resize_mode=resize_mode,
+                        no_crop_width=no_crop_width,
+                        no_crop_height=no_crop_height,
+                        padding_color=padding_color,
                     )
 
                 elif module_type == "ToDoListModule":
@@ -163,7 +292,8 @@ async def generate_dashboard(config: DashboardConfig):
 
                 elif module_type == "WeatherModule":
                     modules_map[slot] = WeatherModule(
-                        location=params.get("location", "Detroit")
+                        location=params.get("location", "Detroit"),
+                        unit=params.get("unit", "C")
                     )
 
                 else:

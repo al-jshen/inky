@@ -4,6 +4,13 @@ import psutil
 import os
 import markdown
 import requests
+from PIL import Image
+from pathlib import Path
+import tempfile
+import base64
+from io import BytesIO
+
+from .utils import resize_image, download_image
 
 
 LAYOUTS = {
@@ -107,17 +114,84 @@ class SystemStatsModule(Module):
 
 
 class ImageModule(Module):
-    def __init__(self, src, fit="contain", bg="#000"):
+    def __init__(self, src, fit="contain", bg="#000", 
+                 resize_width=None, resize_height=None, 
+                 resize_mode=None, no_crop_width=False, no_crop_height=False,
+                 padding_color=None):
         """
         src: path to image file or URL
         fit: CSS object-fit mode: "contain", "cover", "fill", etc.
         bg: background color behind the image
+        resize_width: optional target width for preprocessing
+        resize_height: optional target height for preprocessing
+        resize_mode: "crop", "pad", or "stretch" (only used if resize dimensions provided)
+        no_crop_width: prevent horizontal cropping in crop mode
+        no_crop_height: prevent vertical cropping in crop mode
+        padding_color: RGB tuple or hex string for padding (default: black)
         """
         if not src.startswith("http") and not os.path.exists(src):
             raise ValueError(f"Image not found: {src}")
-        self.src = src
+        
+        self.original_src = src
         self.fit = fit
         self.bg = bg
+        self.resize_width = resize_width
+        self.resize_height = resize_height
+        self.resize_mode = resize_mode or "crop"
+        self.no_crop_width = no_crop_width
+        self.no_crop_height = no_crop_height
+        
+        # Parse padding color
+        if padding_color:
+            if isinstance(padding_color, str):
+                # Convert hex to RGB
+                padding_color = padding_color.lstrip('#')
+                self.padding_color = tuple(int(padding_color[i:i+2], 16) for i in (0, 2, 4))
+            else:
+                self.padding_color = padding_color
+        else:
+            self.padding_color = (0, 0, 0)
+        
+        # Process image if resize parameters are provided
+        self.src = self._preprocess_image()
+
+    def _preprocess_image(self):
+        """Preprocess image with resize_image if parameters are provided."""
+        # If no resize dimensions specified, return original source
+        if not self.resize_width or not self.resize_height:
+            return self.original_src
+        
+        try:
+            # Load image
+            if self.original_src.startswith("http"):
+                img = download_image(self.original_src)
+                if img is None:
+                    return self.original_src
+            else:
+                img = Image.open(self.original_src)
+            
+            # Resize image
+            target_size = (int(self.resize_width), int(self.resize_height))
+            processed_img = resize_image(
+                img,
+                target_size,
+                mode=self.resize_mode,
+                no_crop_width=self.no_crop_width,
+                no_crop_height=self.no_crop_height,
+                padding_color=self.padding_color
+            )
+            
+            # Convert to base64 data URL for embedding
+            buffered = BytesIO()
+            processed_img.save(buffered, format="PNG")
+            img_str = base64.b64encode(buffered.getvalue()).decode()
+            return f"data:image/png;base64,{img_str}"
+            
+        except Exception as e:
+            # If preprocessing fails, return original source
+            import logging
+            logging.warning(f"Failed to preprocess image: {e}")
+            return self.original_src
 
     def render(self):
         return f"""
@@ -168,10 +242,15 @@ class WeatherModule(Module):
     Weather module fetching data from wttr.in.
     Example URL: https://wttr.in/Detroit?format=j1
     """
-    def __init__(self, location="Detroit"):
+    def __init__(self, location="Detroit", unit="C"):
         self.location = location
-        self.temp_c = None
+        self.unit = unit.upper()  # "C" or "F"
+        self.temp = None
+        self.feels_like = None
         self.condition = None
+        self.humidity = None
+        self.uv_index = None
+        self.cloud_cover = None
         self.icon = None
 
     def fetch_weather(self):
@@ -181,22 +260,46 @@ class WeatherModule(Module):
             data = resp.json()
             # current_condition is a list of dicts
             current = data.get("current_condition", [{}])[0]
-            self.temp_c = current.get("temp_C", "N/A")
+            
+            # Get temperature in the selected unit
+            if self.unit == "F":
+                self.temp = current.get("temp_F", "N/A")
+                self.feels_like = current.get("FeelsLikeF", "N/A")
+            else:
+                self.temp = current.get("temp_C", "N/A")
+                self.feels_like = current.get("FeelsLikeC", "N/A")
+            
             self.condition = current.get("weatherDesc", [{}])[0].get("value", "N/A")
+            self.humidity = current.get("humidity", "N/A")
+            self.uv_index = current.get("uvIndex", "N/A")
+            self.cloud_cover = current.get("cloudcover", "N/A")
             self.icon = current.get("weatherIconUrl", [{}])[0].get("value", "")
         except Exception as e:
-            self.temp_c = "N/A"
+            self.temp = "N/A"
+            self.feels_like = "N/A"
             self.condition = f"Error: {e}"
+            self.humidity = "N/A"
+            self.uv_index = "N/A"
+            self.cloud_cover = "N/A"
             self.icon = ""
 
     def render(self):
         self.fetch_weather()
+        unit_symbol = "°F" if self.unit == "F" else "°C"
         icon_html = f'<img src="{self.icon}" alt="{self.condition}" style="height:48px">' if self.icon else ""
+        
         html = f"""
-        <div style="display:flex;align-items:center;flex-direction:column;font-family:sans-serif;">
-            <h3>Weather in {self.location}</h3>
+        <div style="display:flex;align-items:center;flex-direction:column;font-family:sans-serif;padding:10px;">
+            <h3 style="margin:0 0 8px 0;">{self.location}</h3>
             {icon_html}
-            <p>{self.temp_c} °C — {self.condition}</p>
+            <div style="font-size:28px;font-weight:bold;margin:5px 0;">{self.temp}{unit_symbol}</div>
+            <div style="font-size:14px;color:#666;margin-bottom:10px;">Feels like {self.feels_like}{unit_symbol}</div>
+            <div style="font-size:16px;margin-bottom:8px;">{self.condition}</div>
+            <div style="font-size:13px;color:#555;line-height:1.6;text-align:center;">
+                <div>💧 Humidity: {self.humidity}%</div>
+                <div>☀️ UV Index: {self.uv_index}</div>
+                <div>☁️ Cloud Cover: {self.cloud_cover}%</div>
+            </div>
         </div>
         """
         return html

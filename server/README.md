@@ -68,6 +68,20 @@ After generation, you can open the `dashboard.html` file in any web browser to v
 ### `GET /`
 Serves the dashboard configuration UI.
 
+### `POST /upload`
+Handles image file uploads.
+
+**Request:** Multipart form data with an image file
+
+**Response:**
+```json
+{
+  "success": true,
+  "file_path": "/uploads/upload_1234567890.png",
+  "absolute_path": "/Users/js5013/programs/pigment/server/uploads/upload_1234567890.png"
+}
+```
+
 ### `POST /generate`
 Generates a dashboard HTML file based on the provided configuration.
 
@@ -120,10 +134,12 @@ server/
 ├── app.py                 # FastAPI application
 ├── requirements.txt       # Python dependencies
 ├── README.md             # This file
+├── .gitignore            # Git ignore file
 ├── templates/
 │   └── index.html        # Configuration UI template
 ├── static/
 │   └── style.css         # Optional CSS styles
+├── uploads/              # Uploaded image files (auto-created, git-ignored)
 └── dashboard.html        # Generated dashboard output
 ```
 
@@ -136,9 +152,36 @@ No parameters required.
 No parameters required.
 
 ### ImageModule
-- `src` (required): Image URL or file path
+
+**Basic Parameters:**
+- `src_type` (required): Image source type - "url" or "upload" (default: "url")
+- `src` (conditional): Image URL or file path (required if src_type is "url")
+- `upload` (conditional): Image file upload (required if src_type is "upload")
 - `fit` (optional): CSS object-fit mode (contain/cover/fill, default: contain)
 - `bg` (optional): Background color (default: #000)
+
+**Advanced Resize/Crop Parameters:**
+- `use_resize`: Enable advanced image preprocessing ("yes" or "no", default: "no")
+- `resize_width`: Target width in pixels (required if use_resize is "yes")
+- `resize_height`: Target height in pixels (required if use_resize is "yes")
+- `resize_mode`: Resize strategy:
+  - **crop**: Fill target size by cropping excess (maintains aspect ratio)
+  - **pad**: Fit inside target and pad remaining space (maintains aspect ratio)
+  - **stretch**: Ignore aspect ratio, resize exactly to target dimensions
+- `no_crop_width`: Prevent horizontal cropping ("true" or "false", crop mode only)
+- `no_crop_height`: Prevent vertical cropping ("true" or "false", crop mode only)
+- `padding_color`: Hex color for padding in pad mode (default: #000000)
+
+**Image Sources:**
+1. **URL/Path**: Enter a direct URL or file path to an image
+2. **Upload**: Upload an image file from your computer (automatically saved to the `uploads/` directory)
+
+**Image Processing:**
+When advanced resize is enabled, images are preprocessed using the `resize_image` utility:
+- Downloaded/loaded from source
+- Resized according to specified mode and dimensions
+- Embedded as base64 data URL in the generated HTML
+- No external files needed for resized images
 
 ### ToDoListModule
 - `title` (optional): List title (default: "To Do")
@@ -149,6 +192,14 @@ No parameters required.
 
 ### WeatherModule
 - `location` (optional): Location name (default: "Detroit")
+- `unit` (optional): Temperature unit - "C" for Celsius or "F" for Fahrenheit (default: "C")
+
+Displays:
+- Current temperature and feels-like temperature
+- Weather condition with icon
+- Humidity percentage
+- UV Index
+- Cloud cover percentage
 
 ## Development
 

@@ -345,6 +345,56 @@
                     if (param.required) {
                         input.required = true;
                     }
+                } else if (param.type === 'file') {
+                    input = document.createElement('input');
+                    input.type = 'file';
+                    input.id = `${slotName}_${param.name}`;
+                    input.name = `${slotName}_${param.name}`;
+                    input.dataset.paramName = param.name;
+                    if (param.accept) {
+                        input.accept = param.accept;
+                    }
+                    if (param.required) {
+                        input.required = true;
+                    }
+                    // Store uploaded file path
+                    input.dataset.uploadedPath = '';
+                    input.addEventListener('change', async function(e) {
+                        if (e.target.files.length > 0) {
+                            const file = e.target.files[0];
+                            const formData = new FormData();
+                            formData.append('file', file);
+                            
+                            try {
+                                const response = await fetch('/upload', {
+                                    method: 'POST',
+                                    body: formData
+                                });
+                                
+                                const result = await response.json();
+                                if (response.ok) {
+                                    input.dataset.uploadedPath = result.file_path;
+                                    // Show success indicator
+                                    const successMsg = document.createElement('div');
+                                    successMsg.style.color = 'green';
+                                    successMsg.style.fontSize = '12px';
+                                    successMsg.style.marginTop = '5px';
+                                    successMsg.textContent = '✓ Uploaded successfully';
+                                    successMsg.id = `${slotName}_${param.name}_success`;
+                                    
+                                    // Remove old success message if exists
+                                    const oldMsg = document.getElementById(`${slotName}_${param.name}_success`);
+                                    if (oldMsg) oldMsg.remove();
+                                    
+                                    paramGroup.appendChild(successMsg);
+                                } else {
+                                    alert(`Upload failed: ${result.detail}`);
+                                }
+                            } catch (error) {
+                                alert(`Upload error: ${error.message}`);
+                            }
+                        }
+                    });
                 } else if (param.type === 'textarea') {
                     input = document.createElement('textarea');
                     input.id = `${slotName}_${param.name}`;
@@ -371,6 +421,20 @@
                         }
                         input.appendChild(option);
                     });
+                    
+                    // Special handling for ImageModule src_type selector
+                    if (param.name === 'src_type') {
+                        input.addEventListener('change', function() {
+                            toggleImageSourceFields(slotName, this.value);
+                        });
+                    }
+                    
+                    // Special handling for ImageModule use_resize selector
+                    if (param.name === 'use_resize') {
+                        input.addEventListener('change', function() {
+                            toggleImageResizeFields(slotName, this.value);
+                        });
+                    }
                 }
                 
                 paramGroup.appendChild(label);
@@ -379,6 +443,59 @@
             });
             
             paramsContainer.style.display = 'block';
+            
+            // If this is ImageModule, set up initial field visibility
+            if (moduleType === 'ImageModule') {
+                // Wait for DOM update
+                setTimeout(() => {
+                    const srcTypeSelect = document.getElementById(`${slotName}_src_type`);
+                    if (srcTypeSelect) {
+                        toggleImageSourceFields(slotName, srcTypeSelect.value);
+                    }
+                    
+                    const useResizeSelect = document.getElementById(`${slotName}_use_resize`);
+                    if (useResizeSelect) {
+                        toggleImageResizeFields(slotName, useResizeSelect.value);
+                    }
+                }, 0);
+            }
+        }
+        
+        function toggleImageSourceFields(slotName, srcType) {
+            const srcInput = document.getElementById(`${slotName}_src`);
+            const uploadInput = document.getElementById(`${slotName}_upload`);
+            const srcGroup = srcInput ? srcInput.closest('.param-group') : null;
+            const uploadGroup = uploadInput ? uploadInput.closest('.param-group') : null;
+            
+            if (srcType === 'url') {
+                if (srcGroup) srcGroup.style.display = 'block';
+                if (uploadGroup) uploadGroup.style.display = 'none';
+                if (srcInput) srcInput.required = true;
+                if (uploadInput) uploadInput.required = false;
+            } else if (srcType === 'upload') {
+                if (srcGroup) srcGroup.style.display = 'none';
+                if (uploadGroup) uploadGroup.style.display = 'block';
+                if (srcInput) srcInput.required = false;
+                if (uploadInput) uploadInput.required = true;
+            }
+        }
+        
+        function toggleImageResizeFields(slotName, useResize) {
+            const resizeFields = ['resize_width', 'resize_height', 'resize_mode', 
+                                'no_crop_width', 'no_crop_height', 'padding_color'];
+            
+            resizeFields.forEach(fieldName => {
+                const input = document.getElementById(`${slotName}_${fieldName}`);
+                const group = input ? input.closest('.param-group') : null;
+                
+                if (group) {
+                    if (useResize === 'yes') {
+                        group.style.display = 'block';
+                    } else {
+                        group.style.display = 'none';
+                    }
+                }
+            });
         }
         
         // Handle form submission
@@ -414,8 +531,25 @@
                 
                 paramInputs.forEach(input => {
                     const paramName = input.dataset.paramName;
-                    params[paramName] = input.value;
+                    
+                    // Special handling for file uploads
+                    if (input.type === 'file' && input.dataset.uploadedPath) {
+                        params[paramName] = input.dataset.uploadedPath;
+                    } else if (input.type !== 'file') {
+                        params[paramName] = input.value;
+                    }
                 });
+                
+                // For ImageModule, use the appropriate source based on src_type
+                if (moduleType === 'ImageModule') {
+                    const srcType = params['src_type'];
+                    if (srcType === 'upload' && params['upload']) {
+                        params['src'] = params['upload'];
+                    }
+                    // Remove the upload field from params as it's not needed by the module
+                    delete params['upload'];
+                    delete params['src_type'];
+                }
                 
                 modules[slotName] = {
                     type: moduleType,
