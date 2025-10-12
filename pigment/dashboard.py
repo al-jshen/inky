@@ -119,7 +119,7 @@ class SystemStatsModule(Module):
         cpu = psutil.cpu_percent()
         mem = psutil.virtual_memory().percent
         return f"""
-        <div style="width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; font-size:36px; line-height:1.5; padding:10px;">
+        <div style="width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; font-size:36px; line-height:1.5; padding:10px; font-weight:bold;">
             <div style="margin-bottom:8px;"><strong>CPU:</strong> {cpu}%</div>
             <div><strong>RAM:</strong> {mem}%</div>
         </div>
@@ -251,11 +251,11 @@ class ToDoListModule(Module):
             list_items += f"<div style='margin-bottom:6px;'>• {task}</div>"
 
         return f"""
-        <div style="width:100%; height:100%; overflow:auto; font-family:sans-serif; padding:15px;">
+        <div style="width:100%; height:100%; overflow:auto; font-family:sans-serif; padding:15px; font-weight:bold;">
             <div style="font-size:32px; font-weight:bold; margin-bottom:12px;">
                 {self.title}
             </div>
-            <div style="font-size:26px; line-height:1.5;">
+            <div style="font-size:26px; line-height:1.5; font-weight:bold;">
                 {list_items}
             </div>
         </div>
@@ -269,14 +269,14 @@ class MarkdownTextModule(Module):
     def render(self):
         html = markdown.markdown(self.text)
         return f"""
-        <div style="width:100%; height:100%; overflow:auto; font-family:sans-serif; padding:15px; font-size:24px; line-height:1.6;">
+        <div style="width:100%; height:100%; overflow:auto; font-family:sans-serif; padding:15px; font-size:24px; line-height:1.6; font-weight:bold;">
             <style scoped>
-                h1 {{ font-size: 36px; margin: 8px 0; }}
-                h2 {{ font-size: 32px; margin: 8px 0; }}
-                h3 {{ font-size: 28px; margin: 8px 0; }}
-                p {{ font-size: 24px; margin: 6px 0; word-wrap: break-word; }}
-                li {{ font-size: 24px; margin: 4px 0; word-wrap: break-word; }}
-                code {{ font-size: 22px; word-wrap: break-word; }}
+                h1 {{ font-size: 36px; margin: 8px 0; font-weight: bold; }}
+                h2 {{ font-size: 32px; margin: 8px 0; font-weight: bold; }}
+                h3 {{ font-size: 28px; margin: 8px 0; font-weight: bold; }}
+                p {{ font-size: 24px; margin: 6px 0; word-wrap: break-word; font-weight: bold; }}
+                li {{ font-size: 24px; margin: 4px 0; word-wrap: break-word; font-weight: bold; }}
+                code {{ font-size: 22px; word-wrap: break-word; font-weight: bold; }}
             </style>
             {html}
         </div>
@@ -332,12 +332,12 @@ class WeatherModule(Module):
         unit_symbol = "°F" if self.unit == "F" else "°C"
 
         html = f"""
-        <div style="width:100%; height:100%; overflow:auto; display:flex;align-items:center;flex-direction:column;font-family:sans-serif;padding:15px;">
-            <h3 style="margin:0 0 10px 0; font-size:32px; text-align:center;">{self.location}</h3>
+        <div style="width:100%; height:100%; overflow:auto; display:flex;align-items:center;flex-direction:column;font-family:sans-serif;padding:15px; font-weight:bold;">
+            <h3 style="margin:0 0 10px 0; font-size:32px; text-align:center; font-weight:bold;">{self.location}</h3>
             <div style="font-size:48px;font-weight:bold;margin:8px 0;">{self.temp}{unit_symbol}</div>
-            <div style="font-size:22px;color:#666;margin-bottom:12px;">Feels like {self.feels_like}{unit_symbol}</div>
-            <div style="font-size:26px;margin-bottom:10px;text-align:center;">{self.condition}</div>
-            <div style="font-size:20px;color:#555;line-height:1.8;text-align:center;">
+            <div style="font-size:22px;color:#333;margin-bottom:12px;font-weight:bold;">Feels like {self.feels_like}{unit_symbol}</div>
+            <div style="font-size:26px;margin-bottom:10px;text-align:center;font-weight:bold;">{self.condition}</div>
+            <div style="font-size:20px;color:#333;line-height:1.8;text-align:center;font-weight:bold;">
                 <div style="margin:4px 0;">Humidity: {self.humidity}%</div>
                 <div style="margin:4px 0;">UV Index: {self.uv_index}</div>
                 <div style="margin:4px 0;">Cloud Cover: {self.cloud_cover}%</div>
