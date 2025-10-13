@@ -115,7 +115,7 @@ class ClockModule(Module):
         now = datetime.datetime.now().strftime("%H:%M:%S")
         return f"""
         <div class="module" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center;">
-            <h1 style="font-size:72px; text-align:center; font-weight:bold; margin:0; padding:10px;">{now}</h1>
+            <h1 style="font-size:clamp(24px, 8vmin, 72px); text-align:center; font-weight:bold; margin:0; padding:1vmin;">{now}</h1>
         </div>
         """
 
@@ -125,8 +125,8 @@ class SystemStatsModule(Module):
         cpu = psutil.cpu_percent()
         mem = psutil.virtual_memory().percent
         return f"""
-        <div style="width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; font-size:36px; line-height:1.5; padding:10px; font-weight:bold;">
-            <div style="margin-bottom:8px;"><strong>CPU:</strong> {cpu}%</div>
+        <div style="width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; font-size:clamp(18px, 4vmin, 36px); line-height:1.5; padding:1vmin; font-weight:bold;">
+            <div style="margin-bottom:0.8vmin;"><strong>CPU:</strong> {cpu}%</div>
             <div><strong>RAM:</strong> {mem}%</div>
         </div>
         """
@@ -319,14 +319,14 @@ class ToDoListModule(Module):
     def render(self):
         list_items = ""
         for task in self.items:
-            list_items += f"<div style='margin-bottom:6px;'>• {task}</div>"
+            list_items += f"<div style='margin-bottom:0.6vmin;'>• {task}</div>"
 
         return f"""
-        <div style="width:100%; height:100%; overflow:auto; font-family:'Noto Sans', 'Noto Color Emoji', system-ui, sans-serif; padding:15px; font-weight:bold;">
-            <div style="font-size:32px; font-weight:bold; margin-bottom:12px;">
+        <div style="width:100%; height:100%; overflow:auto; font-family:'Noto Sans', 'Noto Color Emoji', system-ui, sans-serif; padding:1.5vmin; font-weight:bold;">
+            <div style="font-size:clamp(18px, 4vmin, 32px); font-weight:bold; margin-bottom:1.2vmin;">
                 {self.title}
             </div>
-            <div style="font-size:26px; line-height:1.5; font-weight:bold;">
+            <div style="font-size:clamp(14px, 3.2vmin, 26px); line-height:1.5; font-weight:bold;">
                 {list_items}
             </div>
         </div>
@@ -340,14 +340,14 @@ class MarkdownTextModule(Module):
     def render(self):
         html = markdown.markdown(self.text)
         return f"""
-        <div style="width:100%; height:100%; overflow:auto; font-family:'Noto Sans', 'Noto Color Emoji', system-ui, sans-serif; padding:15px; font-size:24px; line-height:1.6; font-weight:bold;">
+        <div style="width:100%; height:100%; overflow:auto; font-family:'Noto Sans', 'Noto Color Emoji', system-ui, sans-serif; padding:1.5vmin; font-size:clamp(12px, 3vmin, 24px); line-height:1.6; font-weight:bold;">
             <style scoped>
-                h1 {{ font-size: 36px; margin: 8px 0; font-weight: bold; }}
-                h2 {{ font-size: 32px; margin: 8px 0; font-weight: bold; }}
-                h3 {{ font-size: 28px; margin: 8px 0; font-weight: bold; }}
-                p {{ font-size: 24px; margin: 6px 0; word-wrap: break-word; font-weight: bold; }}
-                li {{ font-size: 24px; margin: 4px 0; word-wrap: break-word; font-weight: bold; }}
-                code {{ font-size: 22px; word-wrap: break-word; font-weight: bold; }}
+                h1 {{ font-size: clamp(18px, 4.5vmin, 36px); margin: 0.8vmin 0; font-weight: bold; }}
+                h2 {{ font-size: clamp(16px, 4vmin, 32px); margin: 0.8vmin 0; font-weight: bold; }}
+                h3 {{ font-size: clamp(14px, 3.5vmin, 28px); margin: 0.8vmin 0; font-weight: bold; }}
+                p {{ font-size: clamp(12px, 3vmin, 24px); margin: 0.6vmin 0; word-wrap: break-word; font-weight: bold; }}
+                li {{ font-size: clamp(12px, 3vmin, 24px); margin: 0.4vmin 0; word-wrap: break-word; font-weight: bold; }}
+                code {{ font-size: clamp(11px, 2.8vmin, 22px); word-wrap: break-word; font-weight: bold; }}
             </style>
             {html}
         </div>
@@ -445,16 +445,16 @@ class WeatherModule(Module):
         weather_icon = self._get_weather_icon()
 
         html = f"""
-        <div style="width:100%; height:100%; overflow:auto; display:flex;align-items:center;flex-direction:column;font-family:'Noto Sans', 'Noto Color Emoji', system-ui, sans-serif;padding:15px; font-weight:bold;">
-            <h3 style="margin:0 0 10px 0; font-size:32px; text-align:center; font-weight:bold;">{self.location}</h3>
-            <div style="font-size:64px;margin:8px 0;line-height:1;">{weather_icon}</div>
-            <div style="font-size:48px;font-weight:bold;margin:8px 0;">{self.temp}{unit_symbol}</div>
-            <div style="font-size:22px;color:#333;margin-bottom:12px;font-weight:bold;">Feels like {self.feels_like}{unit_symbol}</div>
-            <div style="font-size:26px;margin-bottom:10px;text-align:center;font-weight:bold;">{self.condition}</div>
-            <div style="font-size:20px;color:#333;line-height:1.8;text-align:center;font-weight:bold;">
-                <div style="margin:4px 0;">💧 Humidity: {self.humidity}%</div>
-                <div style="margin:4px 0;">☀️ UV Index: {self.uv_index}</div>
-                <div style="margin:4px 0;">☁️ Cloud Cover: {self.cloud_cover}%</div>
+        <div style="width:100%; height:100%; overflow:auto; display:flex;align-items:center;flex-direction:column;font-family:'Noto Sans', 'Noto Color Emoji', system-ui, sans-serif;padding:1.5vmin; font-weight:bold;">
+            <h3 style="margin:0 0 1vmin 0; font-size:clamp(18px, 4vmin, 32px); text-align:center; font-weight:bold;">{self.location}</h3>
+            <div style="font-size:clamp(32px, 8vmin, 64px);margin:0.8vmin 0;line-height:1;">{weather_icon}</div>
+            <div style="font-size:clamp(24px, 6vmin, 48px);font-weight:bold;margin:0.8vmin 0;">{self.temp}{unit_symbol}</div>
+            <div style="font-size:clamp(11px, 2.8vmin, 22px);color:#333;margin-bottom:1.2vmin;font-weight:bold;">Feels like {self.feels_like}{unit_symbol}</div>
+            <div style="font-size:clamp(13px, 3.2vmin, 26px);margin-bottom:1vmin;text-align:center;font-weight:bold;">{self.condition}</div>
+            <div style="font-size:clamp(10px, 2.5vmin, 20px);color:#333;line-height:1.8;text-align:center;font-weight:bold;">
+                <div style="margin:0.4vmin 0;">💧 Humidity: {self.humidity}%</div>
+                <div style="margin:0.4vmin 0;">☀️ UV Index: {self.uv_index}</div>
+                <div style="margin:0.4vmin 0;">☁️ Cloud Cover: {self.cloud_cover}%</div>
             </div>
         </div>
         """
