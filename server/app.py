@@ -571,6 +571,23 @@ async def health_check():
     }
 
 
+@app.get("/display/clear")
+async def clear_display(cycles: int = 3):
+    """Clear the hardware display."""
+    if not DISPLAY_AVAILABLE or display is None:
+        raise HTTPException(status_code=503, detail="Display hardware not available")
+
+    try:
+        display.clear_screen(cycles=cycles)
+        return JSONResponse(
+            content={"success": True, "message": "Display cleared successfully"}
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, detail=f"Failed to clear display: {str(e)}"
+        )
+
+
 if __name__ == "__main__":
     import uvicorn
 
